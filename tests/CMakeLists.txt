@@ -1,0 +1,48 @@
+# Host-side unit tests.
+#
+# Only for code that can be exercised without the game: no ISO, no renderer, no device. Sources
+# under test are compiled straight into the test binary, so this builds on any host compiler
+# without the Dusklight SDK or an Android toolchain:
+#
+#   cmake -S tests -B build-tests
+#   cmake --build build-tests
+#   ctest --test-dir build-tests --output-on-failure
+#
+# guide_convert_test.cpp comes from igawa6/dusklight (CC0), where this converter originated.
+
+cmake_minimum_required(VERSION 3.25)
+project(dualscreen_companion_tests LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+enable_testing()
+
+include(FetchContent)
+find_package(GTest QUIET)
+if (NOT TARGET GTest::gtest_main)
+    # Git rather than a release tarball: works behind proxies that block archive downloads.
+    FetchContent_Declare(googletest
+            GIT_REPOSITORY https://github.com/google/googletest.git
+            GIT_TAG v1.17.0
+            GIT_SHALLOW TRUE)
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(googletest)
+endif ()
+
+include(GoogleTest)
+
+add_executable(guide_tests
+        guide_convert_test.cpp
+        ../src/guide/convert.cpp
+)
+target_include_directories(guide_tests PRIVATE ../src/include)
+target_link_libraries(guide_tests PRIVATE GTest::gtest_main)
+
+# Optional check against a page actually saved from the in-app browser. Real pages are not
+# committed (third-party content); point this at one locally for the coverage:
+#   cmake -S tests -B build-tests -DGUIDE_TEST_PAGE=/path/to/saved.html
+if (DEFINED GUIDE_TEST_PAGE AND EXISTS "${GUIDE_TEST_PAGE}")
+    target_compile_definitions(guide_tests PRIVATE GUIDE_TEST_PAGE="${GUIDE_TEST_PAGE}")
+endif ()
+
+gtest_discover_tests(guide_tests)
