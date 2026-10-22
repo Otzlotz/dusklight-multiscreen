@@ -3,15 +3,22 @@
 #include <cstdint>
 #include <webgpu/webgpu.h>
 
+#include "mods/svc/window.h"
+
 struct ANativeWindow;
 
 // Owns the bottom-screen WGPUSurface + GfxService present target and blits a source texture
 // (the companion's resolved offscreen pass) into it with aspect-fit letterboxing and a dim.
 namespace dsc::present {
 
+#ifdef __ANDROID__
 // Game thread. Takes ownership of `window` (an acquired ANativeWindow reference); null drops
 // the current target.
 void set_native_window(ANativeWindow* window, uint32_t width, uint32_t height);
+#endif
+// Game thread. Desktop: presents into a WindowService window (not owned; drop the target with
+// set_window(0) before destroying the window). 0 drops the current target.
+void set_window(WindowHandle window);
 bool has_target();
 // Thread-safe view of has_target() for the UI-thread surface callback.
 bool target_active();

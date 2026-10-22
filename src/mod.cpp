@@ -1,8 +1,12 @@
 #include "config.hpp"
 #include "hooks.hpp"
 #include "slots.hpp"
-#include "jni_bridge.hpp"
 #include "present.hpp"
+#ifdef __ANDROID__
+#include "jni_bridge.hpp"
+#else
+#include "desktop_window.hpp"
+#endif
 
 #include "dusk/companion.h"
 #include "dusk/dualscreen.h"
@@ -20,6 +24,7 @@
 #include "mods/svc/host.h"
 #include "mods/svc/log.hpp"
 #include "mods/svc/ui.h"
+#include "mods/svc/window.h"
 
 #include "d/d_com_inf_game.h"
 #include "d/d_meter2_info.h"
@@ -36,6 +41,7 @@ IMPORT_SERVICE(HookService, svc_hook);
 IMPORT_SERVICE(GfxService, svc_gfx);
 IMPORT_SERVICE(ConfigService, svc_config);
 IMPORT_SERVICE(UiService, svc_ui);
+IMPORT_SERVICE(WindowService, svc_window);
 
 // ---- shims the ported companion code links against ----
 
@@ -59,18 +65,27 @@ namespace aurora::device {
 // The fork's haptics are the device vibrator (aurora opens SDL's VIBRATOR_SERVICE haptic), not
 // the controller motor; same strength mix as aurora, routed through the Java side.
 void rumble(uint16_t lowFreq, uint16_t highFreq, uint16_t durationMs) noexcept {
+#ifdef __ANDROID__
     const float mixed = static_cast<float>(lowFreq) * 0.6f + static_cast<float>(highFreq) * 0.4f;
     dsc::jni::vibrate(durationMs, mixed / 65535.0f);
+#else
+    // Desktop: no device vibrator, and a click on another monitor should not rumble the pad.
+    (void)lowFreq;
+    (void)highFreq;
+    (void)durationMs;
+#endif
 }
 }  // namespace aurora::device
 
 namespace {
 
+#ifdef __ANDROID__
 // Surface buffer size for the panel; 0 = the display's own size, so the dashboard's canvas
 // (derived from the surface aspect in dualscreen.cpp) follows whatever the second screen is.
 // A fixed size here would be stretched by Android onto a screen of another aspect.
 constexpr uint32_t kPanelWidth = 0;
 constexpr uint32_t kPanelHeight = 0;
+#endif
 
 GfxStageHookHandle g_beforeHudHook = 0;
 GfxStageHookHandle g_afterHudHook = 0;
@@ -83,6 +98,7 @@ void on_frame_after_hud(ModContext*, const GfxStageContext*, void*) {
     dusk::dualscreen::endHudCapture();
 }
 
+#ifdef __ANDROID__
 void pump_input() {
     dsc::jni::TouchEvent events[64];
     const size_t n = dsc::jni::drain_touch(events, 64);
@@ -96,6 +112,20 @@ void pump_input() {
     dusk::dualscreen::setDisplayAvailable(dsc::jni::display_available());
     dusk::companion::setBatteryStatus(dsc::jni::battery_percent(), dsc::jni::battery_charging());
 }
+#else
+void pump_input() {
+    dsc::desktop::TouchEvent events[64];
+    const size_t n = dsc::desktop::drain_touch(events, 64);
+    for (size_t i = 0; i < n; ++i) {
+        dusk::companion::touchEvent(events[i].action, events[i].u, events[i].v);
+    }
+    const float zoom = dsc::desktop::take_pinch();
+    if (zoom != 1.0f) {
+        dusk::companion::pinchZoom(zoom);
+    }
+    dusk::companion::setBatteryStatus(-1, false);  // desktops: unknown, the HUD hides it
+}
+#endif
 
 // The fork's duskExecute() additions: requests the touch layer queued during the draw pass are
 // consumed here, on the game thread, in the frame loop.
@@ -142,9 +172,15 @@ MOD_EXPORT ModResult mod_initialize(ModError* error) {
     {
         return mods::set_error(error, MOD_ERROR, "failed to register frame hooks");
     }
+#ifdef __ANDROID__
     if (!dsc::jni::init(kPanelWidth, kPanelHeight)) {
         return mods::set_error(error, MOD_UNAVAILABLE, "no JNI access on this build");
     }
+#else
+    if (!dsc::desktop::init()) {
+        return mods::set_error(error, MOD_ERROR, "failed to set up the second-screen window");
+    }
+#endif
     if (!dsc::hooks::install()) {
         return mods::set_error(error, MOD_ERROR, "failed to install game hooks");
     }
@@ -165,6 +201,7 @@ MOD_EXPORT ModResult mod_initialize(ModError* error) {
 
 MOD_EXPORT ModResult mod_update(ModError*) {
     dusk::IsGameLaunched = true;  // mod_update only runs from the game's frame loop
+#ifdef __ANDROID__
     dsc::jni::update();
 
     dsc::jni::SurfaceChange change{};
@@ -174,6 +211,9 @@ MOD_EXPORT ModResult mod_update(ModError*) {
             change.window != nullptr ? change.width : 0, change.window != nullptr ? change.height : 0);
         dsc::jni::ack_surface_change();
     }
+#else
+    dsc::desktop::update();
+#endif
     dsc::present::update();
     pump_input();
     run_companion_frame();
@@ -193,7 +233,11 @@ MOD_EXPORT ModResult mod_shutdown(ModError*) {
     // Drop the swapchain before the Presentation goes away (see ack_surface_change).
     dsc::present::shutdown();
     dusk::dualscreen::shutdown();
+#ifdef __ANDROID__
     dsc::jni::shutdown();  // dismisses the Presentation synchronously
+#else
+    dsc::desktop::shutdown();
+#endif
     return MOD_OK;
 }
 }

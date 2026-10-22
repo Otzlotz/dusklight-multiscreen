@@ -4,7 +4,9 @@
 #include "mods/svc/gfx.h"
 #include "mods/svc/log.hpp"
 
+#ifdef __ANDROID__
 #include <android/native_window.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -50,7 +52,11 @@ struct Payload {
 static_assert(sizeof(Payload) <= GFX_INLINE_DRAW_PAYLOAD_SIZE);
 
 // ---- game-thread state ----
+#ifdef __ANDROID__
 ANativeWindow* g_window = nullptr;
+#endif
+// Desktop: a WindowService window; the host owns its surface and tracks its size.
+WindowHandle g_windowHandle = 0;
 uint32_t g_width = 0;
 uint32_t g_height = 0;
 WGPUSurface g_surface = nullptr;
@@ -224,26 +230,35 @@ void drop_target() {
         wgpuSurfaceRelease(g_surface);
         g_surface = nullptr;
     }
+#ifdef __ANDROID__
     if (g_window != nullptr) {
         ANativeWindow_release(g_window);
         g_window = nullptr;
     }
+#endif
+    g_windowHandle = 0;
     g_width = g_height = 0;
     g_recreate = false;
     g_recreateFailures = 0;
 }
 
 bool register_target() {
-    if (g_surface == nullptr || g_target != 0 || g_width == 0 || g_height == 0) {
+    if (g_target != 0) {
+        return false;
+    }
+    const bool windowTarget = g_windowHandle != 0;
+    if (!windowTarget && (g_surface == nullptr || g_width == 0 || g_height == 0)) {
         return false;
     }
     GfxPresentTargetDesc desc = GFX_PRESENT_TARGET_DESC_INIT;
     desc.label = "Companion panel surface";
-    desc.width = g_width;
+    desc.width = g_width;  // ignored for window targets; the host follows the window size
     desc.height = g_height;
     desc.render = on_present;
     desc.preferred_alpha_mode = WGPUCompositeAlphaMode_Opaque;
-    const ModResult result = svc_gfx->register_present_target(mod_ctx, g_surface, &desc, &g_target);
+    const ModResult result = windowTarget
+        ? svc_gfx->register_window_present_target(mod_ctx, g_windowHandle, &desc, &g_target)
+        : svc_gfx->register_present_target(mod_ctx, g_surface, &desc, &g_target);
     if (result != MOD_OK) {
         mods::log::error("register_present_target failed ({})", static_cast<int>(result));
         g_target = 0;
@@ -264,6 +279,7 @@ void retire(WGPUTextureView view) {
 
 }  // namespace
 
+#ifdef __ANDROID__
 void set_native_window(ANativeWindow* window, uint32_t width, uint32_t height) {
     drop_target();
     if (window == nullptr) {
@@ -296,6 +312,21 @@ void set_native_window(ANativeWindow* window, uint32_t width, uint32_t height) {
     }
 }
 
+#endif
+
+void set_window(WindowHandle window) {
+    drop_target();
+    if (window == 0) {
+        return;
+    }
+    g_windowHandle = window;
+    if (register_target()) {
+        mods::log::info("companion window present target ready");
+    } else {
+        g_windowHandle = 0;
+    }
+}
+
 bool has_target() {
     return g_target != 0;
 }
@@ -324,7 +355,7 @@ void push_frame(WGPUTextureView source, uint32_t sourceWidth, uint32_t sourceHei
 }
 
 void update() {
-    if (!g_recreate || g_surface == nullptr) {
+    if (!g_recreate || (g_surface == nullptr && g_windowHandle == 0)) {
         return;
     }
     g_recreate = false;

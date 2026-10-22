@@ -13,7 +13,11 @@ dimming in step with the main screen.
 It is a port of the dual-screen companion from the [igawa6/dusklight](https://github.com/igawa6/dusklight)
 fork into a **pure mod**: no changes to Dusklight itself. The fork's game-source edits are replaced by
 HookService hooks, its aurora aux window by a GfxService present target on an `android.app.Presentation`,
-and its Java by a DEX that the mod loads at runtime. Android only.
+and its Java by a DEX that the mod loads at runtime.
+
+**Desktop (experimental):** on Windows, macOS and Linux the second screen is a window you drag onto
+another monitor, in the spirit of the Wii U GamePad in *Twilight Princess HD*. The mouse stands in for
+touch (click = tap, drag = pan, wheel = zoom). See [Desktop](#desktop) below.
 
 ## Requirements
 
@@ -40,6 +44,29 @@ cmake --build build
 The SDK downloads a link stub for the game binary automatically. Install the `.dusk` by copying it
 into Dusklight's `mods/` folder (with a shared data folder: `adb push build/mods/dev.siggemckvack.dualscreen_companion.dusk
 /sdcard/Dusklight/mods/`) and enable it in the Mods panel.
+
+## Desktop
+
+Build as above without the Android toolchain (`cmake -S . -B build -G Ninja && cmake --build build`;
+no Android SDK or JDK needed) and copy the `.dusk` into Dusklight's `mods/` folder.
+
+- A window titled *Dusklight - Second Screen* opens. Drag it onto your second monitor and size it;
+  position and size are remembered. *Borderless window* in the Mods panel removes the title bar.
+- Closing the window turns the second screen off and puts the HUD back on the main screen; turn it
+  back on with *Second screen window* in the Mods panel.
+- The dashboard lays itself out from the window's aspect ratio, like it does for the Thor's panel.
+
+How it differs from Android (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
+
+- `WindowService` + `register_window_present_target` replace the Presentation, the DEX and
+  `jni_bridge.cpp`; `present.cpp` blits into the window the same way it blits into the panel.
+- Mouse input comes from an SDL event watch resolved from the symbol manifest, because
+  `WindowService` reports no pointer events. If SDL is not in the manifest the window still works,
+  it just does not take clicks.
+- Not available yet: the in-app guide browser (guides still import from `guides/import`), haptics,
+  battery display.
+- Not yet tested on real hardware or against a desktop Dusklight build: the hooks were matched to
+  the Android binary of v2.0.1.
 
 ## Settings (Mods panel)
 

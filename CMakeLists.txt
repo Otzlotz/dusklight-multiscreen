@@ -14,11 +14,15 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     endif ()
 endif ()
 
-if (NOT ANDROID)
-    message(STATUS "dualscreen_companion: Android only, skipping")
+# Desktop (Windows, macOS, Linux): the second screen is a WindowService window on another
+# monitor and needs no Java. iOS has neither a second display nor a desktop window.
+if (IOS)
+    message(STATUS "dualscreen_companion: not supported on iOS, skipping")
     return()
 endif ()
 
+set(_platform_sources)
+if (ANDROID)
 # --- Android SDK tools (javac + d8 + android.jar) for the companion's Java classes ---
 set(_sdk "$ENV{ANDROID_HOME}")
 if (NOT _sdk)
@@ -67,6 +71,10 @@ add_custom_command(
     DEPENDS "${_dex_dir}/classes.dex" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedBinary.cmake"
     COMMENT "dualscreen_companion: embedding DEX"
     VERBATIM)
+list(APPEND _platform_sources src/jni_bridge.cpp "${_dex_cpp}")
+else ()
+list(APPEND _platform_sources src/desktop_window.cpp src/desktop_mouse.cpp)
+endif ()
 
 # The mod catalogue requires the native metadata (abi, service imports/exports) in mod.json.
 # symgen reads it from the built library and merges it into a generated copy of mod.json that
@@ -80,7 +88,6 @@ add_mod(dev.siggemckvack.dualscreen_companion
     FEATURES fmt game webgpu
     SOURCES
         src/mod.cpp
-        src/jni_bridge.cpp
         src/present.cpp
         src/game_access.cpp
         src/hooks.cpp
@@ -103,7 +110,7 @@ add_mod(dev.siggemckvack.dualscreen_companion
         src/companion/companion_pages.cpp
         src/companion/companion_strings.cpp
         src/companion/companion_touch.cpp
-        "${_dex_cpp}"
+        ${_platform_sources}
     MOD_JSON "${_mod_json_generated}"
     RES_DIR  res
 )
@@ -127,4 +134,6 @@ if (NOT TARGET nlohmann_json::nlohmann_json)
     FetchContent_MakeAvailable(nlohmann_json)
 endif ()
 target_link_libraries(dev.siggemckvack.dualscreen_companion PRIVATE nlohmann_json::nlohmann_json)
-target_link_libraries(dev.siggemckvack.dualscreen_companion PRIVATE android log)
+if (ANDROID)
+    target_link_libraries(dev.siggemckvack.dualscreen_companion PRIVATE android log)
+endif ()
