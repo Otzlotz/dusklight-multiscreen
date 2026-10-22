@@ -25,6 +25,43 @@ jobs:
       - name: Test
         run: ctest --test-dir build-tests --output-on-failure
 
+  desktop-selftest:
+    name: Desktop second screen self-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch Dusklight
+        run: |
+          git submodule update --init --depth 1 extern/dusklight || {
+            sha=$(git ls-tree HEAD extern/dusklight | awk '{print $3}')
+            git -C extern/dusklight fetch --depth 1 origin "$sha"
+            git -C extern/dusklight checkout --force "$sha"
+          }
+          git -C extern/dusklight submodule update --init --depth 1 extern/aurora
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb xdotool imagemagick mesa-vulkan-drivers \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev
+
+      - name: Build desktop_host
+        run: |
+          cmake -S tests/desktop_host -B build-host -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build-host --parallel
+
+      - name: Run self-test
+        run: python3 tests/desktop_host/selftest.py build-host/desktop_host --screenshots shots
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-selftest-screenshots
+          path: shots/
+          if-no-files-found: ignore
+
   build:
     name: Build ${{matrix.platform}}
     runs-on: ${{matrix.runner}}

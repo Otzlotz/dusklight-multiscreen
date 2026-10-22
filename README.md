@@ -68,6 +68,21 @@ How it differs from Android (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
 - Not yet tested on real hardware or against a desktop Dusklight build: the hooks were matched to
   the Android binary of v2.0.1.
 
+### Testing the desktop path
+
+Dusklight only runs mods from the game's frame loop, so the desktop window cannot be tried without
+a game disc. [`tests/desktop_host`](tests/desktop_host/README.md) is a small stand-in for Dusklight
+that runs `desktop_window.cpp`, `desktop_mouse.cpp` and `present.cpp` unchanged against real SDL3
+and Dawn. Its self-test (in CI, under Xvfb) checks that the window appears, draws a test canvas
+correctly, maps clicks/drags/wheel to the right touch positions, follows resizes, remembers its
+place, and closes cleanly. The dashboard itself and the game hooks still need the real game.
+
+Host-side unit tests (the guide converter) run without any of that:
+
+```sh
+cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir build-tests
+```
+
 ## Settings (Mods panel)
 
 - **Layout** — *Wii U style* (whole HUD on the bottom screen) or *3DS style* (hearts and A/B stay on
