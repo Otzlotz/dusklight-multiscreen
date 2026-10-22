@@ -77,6 +77,22 @@ and Dawn. Its self-test (in CI, under Xvfb) checks that the window appears, draw
 correctly, maps clicks/drags/wheel to the right touch positions, follows resizes, remembers its
 place, and closes cleanly. The dashboard itself and the game hooks still need the real game.
 
+### Checking in the game
+
+Dusklight loads mods only after a valid disc has been selected (the prelaunch screen blocks
+before `mods_init`), so the in-game half needs your own disc image. One command runs Dusklight
+with a throwaway data folder, only this mod, and `--stage F_SP103` (straight into Ordon Village):
+
+```sh
+scripts/ingame_check.sh path/to/dusklight build/mods/dev.siggemckvack.dualscreen_companion.dusk \
+    path/to/game.rvz            # add --headless to run on Xvfb, --keep to keep playing
+```
+
+It checks that the loader reports the mod active with no failure, the second-screen window
+appears, it shows the dashboard (not a flat colour), a click on the tab row changes it, and the
+mouse bridge resolved SDL from the symbol manifest. Screenshots and Dusklight's log are kept.
+Linux/X11; on Windows or macOS check the same points by hand.
+
 Host-side unit tests (the guide converter) run without any of that:
 
 ```sh
