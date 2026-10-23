@@ -50,6 +50,7 @@ namespace {
 uint32_t g_surfaceW = 0;
 uint32_t g_surfaceH = 0;
 bool g_displayAvailable = false;
+float g_layoutUnitPx = 0.0f;
 }  // namespace
 
 namespace dusk::dualscreen {
@@ -59,6 +60,13 @@ void setSurfaceSize(uint32_t width, uint32_t height) {
     }
     g_surfaceW = width;
     g_surfaceH = height;
+}
+
+void setLayoutUnitPixels(float pixelsPerUnit) {
+    if (pixelsPerUnit != g_layoutUnitPx) {
+        std::printf("[unitpx] %.3f\n", pixelsPerUnit);
+    }
+    g_layoutUnitPx = pixelsPerUnit;
 }
 
 void setDisplayAvailable(bool available) {
@@ -105,7 +113,17 @@ void update_canvas(const host::Gpu& gpu, Canvas& canvas) {
     // Exactly the texture size dualscreen.cpp renders the dashboard at (608x448 is the game's
     // framebuffer on PC). It does not always match the window's aspect, and then present.cpp
     // letterboxes it: the case touch input has to get right.
-    const dsc::layout::AuxCanvas aux = dsc::layout::aux_canvas(g_surfaceW, g_surfaceH, 608, 448);
+    const dsc::layout::AuxCanvas aux = g_layoutUnitPx > 0.0f
+        ? dsc::layout::aux_canvas_expanding(g_surfaceW, g_surfaceH, 608, 448, g_layoutUnitPx)
+        : dsc::layout::aux_canvas(g_surfaceW, g_surfaceH, 608, 448);
+    static uint32_t s_lastCanvasW = 0, s_lastCanvasH = 0;
+    if (aux.canvasW != s_lastCanvasW || aux.canvasH != s_lastCanvasH) {
+        // The layout room the dashboard would get, in its own units.
+        std::printf("[canvas] %ux%u units, texture %ux%u\n", aux.canvasW, aux.canvasH, aux.texW,
+            aux.texH);
+        s_lastCanvasW = aux.canvasW;
+        s_lastCanvasH = aux.canvasH;
+    }
     const uint32_t w = aux.texW;
     const uint32_t h = aux.texH;
     if (canvas.texture == nullptr || canvas.width != w || canvas.height != h) {

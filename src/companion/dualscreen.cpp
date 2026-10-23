@@ -42,6 +42,7 @@ std::atomic<bool> s_displayAvailable{false};
 // Surface size of the bottom panel, for the canvas aspect.
 std::atomic<uint32_t> s_surfaceW{0};
 std::atomic<uint32_t> s_surfaceH{0};
+std::atomic<float> s_layoutUnitPx{0.0f};  // 0 = fixed-height canvas (see setLayoutUnitPixels)
 // Last resolved dashboard texture, re-presented (with the live dim) on frames where the capture
 // is skipped, so stage transitions hold the last frame instead of flashing.
 WGPUTextureView s_lastView = nullptr;
@@ -97,8 +98,11 @@ void stampOpaqueAlpha() {
 // fills it edge to edge, and render at the panel's native resolution (1:1 blit). The rule lives
 // in canvas_layout.hpp, next to the letterbox fit that touch input reverses.
 void computeAuxCanvas(u32& canvasW, u32& canvasH, u32& texW, u32& texH) {
-    const dsc::layout::AuxCanvas c =
-        dsc::layout::aux_canvas(s_surfaceW.load(), s_surfaceH.load(), FB_WIDTH, FB_HEIGHT);
+    const float unitPx = s_layoutUnitPx.load();
+    const dsc::layout::AuxCanvas c = unitPx > 0.0f
+        ? dsc::layout::aux_canvas_expanding(
+              s_surfaceW.load(), s_surfaceH.load(), FB_WIDTH, FB_HEIGHT, unitPx)
+        : dsc::layout::aux_canvas(s_surfaceW.load(), s_surfaceH.load(), FB_WIDTH, FB_HEIGHT);
     canvasW = c.canvasW;
     canvasH = c.canvasH;
     texW = c.texW;
@@ -269,6 +273,10 @@ void setDisplayAvailable(bool available) {
     if (!available) {
         s_everPresented = false;
     }
+}
+
+void setLayoutUnitPixels(float pixelsPerUnit) {
+    s_layoutUnitPx = pixelsPerUnit > 0.0f ? pixelsPerUnit : 0.0f;
 }
 
 void setSurfaceSize(uint32_t width, uint32_t height) {

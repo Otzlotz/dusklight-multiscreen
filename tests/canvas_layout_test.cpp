@@ -58,6 +58,58 @@ TEST(AuxCanvas, UnknownSurfaceFallsBackToTheFramebufferAspect) {
     EXPECT_EQ(c.texH, 896u);
 }
 
+using dsc::layout::aux_canvas_expanding;
+
+TEST(AuxCanvasExpanding, BiggerWindowMoreRoomSameElementSize) {
+    // At 1.6 px per unit, a 1280x720 window gets 800x450 units and a 1920x1080 one 1200x675:
+    // the layout grows, the pixels per unit (element size) stay the same.
+    const auto small = aux_canvas_expanding(1280, 720, kFbW, kFbH, 1.6f);
+    EXPECT_EQ(small.canvasW, 800u);
+    EXPECT_EQ(small.canvasH, 450u);
+    const auto big = aux_canvas_expanding(1920, 1080, kFbW, kFbH, 1.6f);
+    EXPECT_EQ(big.canvasW, 1200u);
+    EXPECT_EQ(big.canvasH, 675u);
+    EXPECT_EQ(big.texW, 1920u);  // native resolution
+    EXPECT_EQ(big.texH, 1080u);
+}
+
+TEST(AuxCanvasExpanding, NeverSmallerThanTheLayoutNeeds) {
+    // 600 px tall at 1.6 px/unit would be 375 units; the layout needs 448, so units shrink.
+    const auto c = aux_canvas_expanding(2400, 600, kFbW, kFbH, 1.6f);
+    EXPECT_EQ(c.canvasH, 448u);
+    EXPECT_EQ(c.canvasW, 1792u);
+    // A narrow window keeps the minimum width.
+    const auto narrow = aux_canvas_expanding(400, 1600, kFbW, kFbH, 1.6f);
+    EXPECT_GE(narrow.canvasW, dsc::layout::kMinCanvasW);
+    EXPECT_GE(narrow.canvasH, kFbH);
+}
+
+TEST(AuxCanvasExpanding, PictureHasTheWindowsShapeSoNoBars) {
+    const uint32_t sizes[][2] = {{1280, 720}, {3440, 1440}, {1080, 1920}, {2400, 600},
+        {5120, 1440}, {800, 800}};
+    for (const auto& size : sizes) {
+        const auto c = aux_canvas_expanding(size[0], size[1], kFbW, kFbH, 1.6f);
+        const float picture = static_cast<float>(c.texW) / static_cast<float>(c.texH);
+        const float window = static_cast<float>(size[0]) / static_cast<float>(size[1]);
+        EXPECT_NEAR(picture, window, 0.002f) << size[0] << "x" << size[1];
+        const float canvas = static_cast<float>(c.canvasW) / static_cast<float>(c.canvasH);
+        EXPECT_NEAR(canvas, window, 0.01f) << size[0] << "x" << size[1];
+    }
+}
+
+TEST(AuxCanvasExpanding, HugeWindowsRenderCapped) {
+    const auto c = aux_canvas_expanding(7680, 2160, kFbW, kFbH, 1.6f);
+    EXPECT_EQ(c.texW, dsc::layout::kMaxExpandedTex);
+    EXPECT_EQ(c.texH, 1152u);
+}
+
+TEST(AuxCanvasExpanding, ZeroUnitSizeMeansTheClassicCanvas) {
+    const auto a = aux_canvas_expanding(1280, 720, kFbW, kFbH, 0.0f);
+    const auto b = aux_canvas(1280, 720, kFbW, kFbH);
+    EXPECT_EQ(a.canvasW, b.canvasW);
+    EXPECT_EQ(a.canvasH, b.canvasH);
+}
+
 TEST(Letterbox, PillarboxesAWiderTarget) {
     const auto vp = letterbox(2048, 896, 2400, 600);
     EXPECT_FLOAT_EQ(vp.h, 600.0f);

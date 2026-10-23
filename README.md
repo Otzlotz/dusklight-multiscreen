@@ -60,11 +60,19 @@ How it differs from Android (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
 
 - `WindowService` + `register_window_present_target` replace the Presentation, the DEX and
   `jni_bridge.cpp`; `present.cpp` blits into the window the same way it blits into the panel.
-- The dashboard's canvas follows the window's shape only within limits (width 320–1024 units,
-  rendered at 2x above 2048 px), so on ultrawide, portrait or very large windows it is
-  letterboxed. Clicks are mapped through the same fit (`src/canvas_layout.hpp`, shared by
-  `present.cpp` and the mouse code), so they land where things are drawn; clicks on the black
-  bars are ignored.
+- **UI size** (Mods panel): *Small*, *Normal* (default), *Large* and *Extra large* keep the
+  dashboard's buttons and text at a fixed size and let a bigger window give the layout more room:
+  header, tabs and the side column stay put, the content area (map, items, pages) grows. The
+  picture always has the window's shape, so there are no black bars. Sizes follow the monitor's
+  scaling (200% on a 4K screen looks like 100% on a 1080p one). *Fit window* is the handheld
+  behaviour: a fixed 448-unit-tall layout zoomed to the window, letterboxed if the shape is
+  outside what it can follow. The rule lives in `src/canvas_layout.hpp`; Android is unchanged.
+- Clicks are mapped through the same fit the picture is drawn with (`canvas_layout.hpp`, shared
+  by `present.cpp` and the mouse code), so they land where things are drawn; clicks on black bars
+  are ignored.
+- Known limitation: the game's own special-action panels (grass melody, sumo, fishing controls)
+  are laid out for the main screen and stretched to the dashboard's width, so on a very wide
+  window with an expanding UI size they come out larger than intended.
 - Mouse input comes from an SDL event watch resolved from the symbol manifest, because
   `WindowService` reports no pointer events. If SDL is not in the manifest the window still works,
   it just does not take clicks.

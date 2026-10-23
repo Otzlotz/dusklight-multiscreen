@@ -28,6 +28,10 @@ void endHudCapture();
 void setDisplayAvailable(bool available);
 // Native size of the bottom panel surface (0 when none); drives the canvas aspect.
 void setSurfaceSize(uint32_t width, uint32_t height);
+// Pixels per layout unit for an "expanding" canvas (desktop): a bigger window gets more layout
+// room instead of a zoomed-in dashboard. 0 (the default, and always on Android) keeps the fixed
+// 448-unit-tall canvas zoomed to fit the panel. See canvas_layout.hpp.
+void setLayoutUnitPixels(float pixelsPerUnit);
 // Drop the retained last frame (mod shutdown).
 void shutdown();
 

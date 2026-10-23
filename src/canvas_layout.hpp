@@ -51,6 +51,34 @@ inline AuxCanvas aux_canvas(uint32_t surfaceW, uint32_t surfaceH, uint32_t fbW, 
     return c;
 }
 
+// Desktop "expanding" canvas: instead of zooming a fixed-height layout to the window, give the
+// layout as many units as fit at unitPx pixels per unit. A bigger window then gets more room
+// (the content area grows; header, tabs and side column keep their size) rather than bigger
+// elements, and the picture always has the window's exact shape, so nothing is letterboxed.
+// Below the layout's design minimum (fbH tall, kMinCanvasW wide) the units shrink instead, so a
+// small window still shows the whole dashboard.
+inline constexpr uint32_t kMaxExpandedTex = 4096;  // per side; larger windows render scaled up
+
+inline AuxCanvas aux_canvas_expanding(
+    uint32_t surfaceW, uint32_t surfaceH, uint32_t fbW, uint32_t fbH, float unitPx) {
+    if (surfaceW == 0 || surfaceH == 0 || !(unitPx > 0.0f)) {
+        return aux_canvas(surfaceW, surfaceH, fbW, fbH);
+    }
+    const float sw = static_cast<float>(surfaceW);
+    const float sh = static_cast<float>(surfaceH);
+    // Units the window offers, but never fewer than the layout needs to fit.
+    const float scale = std::min({unitPx, sh / static_cast<float>(fbH),
+        sw / static_cast<float>(kMinCanvasW)});
+    AuxCanvas c{};
+    c.canvasW = std::max(kMinCanvasW, static_cast<uint32_t>(sw / scale + 0.5f));
+    c.canvasH = std::max(fbH, static_cast<uint32_t>(sh / scale + 0.5f));
+    // Render at the window's own resolution (exact shape, 1:1 blit), capped for huge windows.
+    const float cap = std::min(1.0f, static_cast<float>(kMaxExpandedTex) / std::max(sw, sh));
+    c.texW = std::max(1u, static_cast<uint32_t>(sw * cap + 0.5f));
+    c.texH = std::max(1u, static_cast<uint32_t>(sh * cap + 0.5f));
+    return c;
+}
+
 struct Viewport {
     float x;
     float y;

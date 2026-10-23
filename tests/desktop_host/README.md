@@ -51,7 +51,9 @@ python3 tests/desktop_host/selftest.py build-host/desktop_host --screenshots sho
 6. resizing the window resizes the canvas, which keeps filling it
 7. in a window too wide for the dashboard's canvas (2400x600) the picture is letterboxed, a
    click lands where the picture is drawn (not where it would be if it filled the window), the
-   marker appears under the mouse, and clicks on the black bars are ignored
+   marker appears under the mouse, and clicks on the black bars are ignored (UI size *Fit window*);
+   with the default *Normal* the same window gets a wider layout instead of bars, a bigger window
+   gets proportionally more layout units, and *Extra large* gives fewer, bigger ones
 8. moving and resizing are saved, and a second run reopens the window where it was left
 9. turning on *Borderless window* recreates the window, which keeps drawing in the same place
 10. switching the window off and on works; the close button turns it off without ending the game
