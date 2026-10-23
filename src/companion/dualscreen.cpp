@@ -16,6 +16,7 @@
 #include "m_Do/m_Do_graphic.h"
 #include "m_Do/m_Do_mtx.h"
 
+#include "../canvas_layout.hpp"
 #include "../present.hpp"
 #include "mods/service.hpp"
 #include "mods/svc/gfx.h"
@@ -92,35 +93,16 @@ void stampOpaqueAlpha() {
 
 // Canvas geometry limits: logical canvas width clamp and the accepted native surface size range
 // (fallback to 2x supersample outside it).
-constexpr u32 kMinCanvasW = 320;
-constexpr u32 kMaxCanvasW = 1024;
-constexpr u32 kMinNativeDim = 320;
-constexpr u32 kMaxNativeDim = 2048;
-
 // Match the dashboard canvas to the panel's aspect ratio (8:7 on the AYN Thor) so the blit
-// fills it edge to edge, and render at the panel's native resolution (1:1 blit).
+// fills it edge to edge, and render at the panel's native resolution (1:1 blit). The rule lives
+// in canvas_layout.hpp, next to the letterbox fit that touch input reverses.
 void computeAuxCanvas(u32& canvasW, u32& canvasH, u32& texW, u32& texH) {
-    f32 aspect = (f32)FB_WIDTH / (f32)FB_HEIGHT;
-    const u32 auxWidth = s_surfaceW.load();
-    const u32 auxHeight = s_surfaceH.load();
-    if (auxWidth != 0 && auxHeight != 0) {
-        aspect = (f32)auxWidth / (f32)auxHeight;
-    }
-    canvasH = FB_HEIGHT;
-    canvasW = (u32)((f32)canvasH * aspect + 0.5f);
-    if (canvasW < kMinCanvasW) {
-        canvasW = kMinCanvasW;
-    } else if (canvasW > kMaxCanvasW) {
-        canvasW = kMaxCanvasW;
-    }
-    texW = canvasW * 2;
-    texH = canvasH * 2;
-    if (auxWidth >= kMinNativeDim && auxHeight >= kMinNativeDim && auxWidth <= kMaxNativeDim &&
-        auxHeight <= kMaxNativeDim)
-    {
-        texW = auxWidth;
-        texH = auxHeight;
-    }
+    const dsc::layout::AuxCanvas c =
+        dsc::layout::aux_canvas(s_surfaceW.load(), s_surfaceH.load(), FB_WIDTH, FB_HEIGHT);
+    canvasW = c.canvasW;
+    canvasH = c.canvasH;
+    texW = c.texW;
+    texH = c.texH;
 }
 
 void setLastView(WGPUTextureView view, uint32_t w, uint32_t h) {

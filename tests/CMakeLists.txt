@@ -46,3 +46,9 @@ if (DEFINED GUIDE_TEST_PAGE AND EXISTS "${GUIDE_TEST_PAGE}")
 endif ()
 
 gtest_discover_tests(guide_tests)
+
+# Canvas size, letterbox and touch mapping shared by drawing and input (header-only).
+add_executable(canvas_layout_tests canvas_layout_test.cpp)
+target_include_directories(canvas_layout_tests PRIVATE ../src)
+target_link_libraries(canvas_layout_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(canvas_layout_tests)

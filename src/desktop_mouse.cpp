@@ -8,6 +8,8 @@
 // TODO: replace with pointer events on WindowService once the SDK has them.
 #include "desktop_window.hpp"
 
+#include "canvas_layout.hpp"
+
 #include "mods/service.hpp"
 #include "mods/svc/hook.h"
 #include "mods/svc/log.hpp"
@@ -83,10 +85,24 @@ uint32_t s_targetId = 0;  // cached SDL window id once the title matched
 float s_width = 0.0f;
 float s_height = 0.0f;
 bool s_dragging = false;
+// Raw events: the mouse position in window points and the window's size at that moment. They
+// are turned into picture coordinates in drain(), on the game thread, where the size of the
+// picture on screen is known.
+struct RawEvent {
+    int action;
+    float x;
+    float y;
+    float windowW;
+    float windowH;
+};
 constexpr size_t kQueueSize = 64;
-TouchEvent s_queue[kQueueSize];
+RawEvent s_queue[kQueueSize];
 size_t s_queued = 0;
 float s_zoom = 1.0f;
+
+// Game thread only (drain): whether the current press started on the picture. A press on the
+// letterbox bars is dropped together with the drag and release that follow it.
+bool s_gestureOnPicture = false;
 
 template <typename Fn>
 bool resolve(const char* name, Fn& out) {
@@ -126,7 +142,7 @@ void push(int action, float x, float y) {
     if (s_queued == kQueueSize) {
         return;
     }
-    s_queue[s_queued++] = TouchEvent{action, x / s_width, y / s_height};
+    s_queue[s_queued++] = RawEvent{action, x, y, s_width, s_height};
 }
 
 bool on_event(void*, void* raw) {
@@ -222,12 +238,42 @@ void set_target(const char* title, uint32_t width, uint32_t height) {
     s_height = static_cast<float>(height);
 }
 
-size_t drain(TouchEvent* out, size_t max) {
-    std::lock_guard lock(s_mutex);
-    const size_t n = s_queued < max ? s_queued : max;
-    std::memcpy(out, s_queue, n * sizeof(TouchEvent));
-    std::memmove(s_queue, s_queue + n, (s_queued - n) * sizeof(TouchEvent));
-    s_queued -= n;
+size_t drain(TouchEvent* out, size_t max, uint32_t pictureW, uint32_t pictureH) {
+    RawEvent raw[kQueueSize];
+    size_t taken = 0;
+    {
+        std::lock_guard lock(s_mutex);
+        taken = s_queued < max ? s_queued : max;
+        std::memcpy(raw, s_queue, taken * sizeof(RawEvent));
+        std::memmove(s_queue, s_queue + taken, (s_queued - taken) * sizeof(RawEvent));
+        s_queued -= taken;
+    }
+
+    // The picture is letterboxed into the window (present.cpp); undo exactly that fit. Before
+    // the first frame there is no picture yet, so assume it fills the window.
+    const float srcW = pictureW != 0 ? static_cast<float>(pictureW) : 1.0f;
+    const float srcH = pictureH != 0 ? static_cast<float>(pictureH) : 1.0f;
+    size_t n = 0;
+    for (size_t i = 0; i < taken; ++i) {
+        const RawEvent& e = raw[i];
+        const float pw = pictureW != 0 ? srcW : e.windowW;
+        const float ph = pictureH != 0 ? srcH : e.windowH;
+        float u = 0.0f;
+        float v = 0.0f;
+        const bool onPicture =
+            layout::target_to_source(e.x, e.y, pw, ph, e.windowW, e.windowH, u, v);
+        if (e.action == 0) {
+            s_gestureOnPicture = onPicture;
+        }
+        if (!s_gestureOnPicture) {
+            continue;  // pressed on a bar: not a touch on the dashboard
+        }
+        if (e.action == 2) {
+            s_gestureOnPicture = false;
+        }
+        // Moves and the release outside the picture are clamped to its edge, so a drag ends.
+        out[n++] = TouchEvent{e.action, u, v};
+    }
     return n;
 }
 

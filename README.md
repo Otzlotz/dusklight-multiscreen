@@ -60,6 +60,11 @@ How it differs from Android (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
 
 - `WindowService` + `register_window_present_target` replace the Presentation, the DEX and
   `jni_bridge.cpp`; `present.cpp` blits into the window the same way it blits into the panel.
+- The dashboard's canvas follows the window's shape only within limits (width 320–1024 units,
+  rendered at 2x above 2048 px), so on ultrawide, portrait or very large windows it is
+  letterboxed. Clicks are mapped through the same fit (`src/canvas_layout.hpp`, shared by
+  `present.cpp` and the mouse code), so they land where things are drawn; clicks on the black
+  bars are ignored.
 - Mouse input comes from an SDL event watch resolved from the symbol manifest, because
   `WindowService` reports no pointer events. If SDL is not in the manifest the window still works,
   it just does not take clicks.

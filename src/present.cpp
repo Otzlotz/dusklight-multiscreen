@@ -1,5 +1,7 @@
 #include "present.hpp"
 
+#include "canvas_layout.hpp"
+
 #include "mods/service.hpp"
 #include "mods/svc/gfx.h"
 #include "mods/svc/log.hpp"
@@ -52,6 +54,9 @@ struct Payload {
 static_assert(sizeof(Payload) <= GFX_INLINE_DRAW_PAYLOAD_SIZE);
 
 // ---- game-thread state ----
+// Size of the last picture handed to push_frame, for mapping input back onto it.
+uint32_t g_sourceW = 0;
+uint32_t g_sourceH = 0;
 #ifdef __ANDROID__
 ANativeWindow* g_window = nullptr;
 #endif
@@ -199,20 +204,17 @@ void on_present(
         bindDesc.entries = entries;
         WGPUBindGroup bindGroup = wgpuDeviceCreateBindGroup(ctx->device, &bindDesc);
 
-        const float scale =
-            std::min(static_cast<float>(ctx->target_width) / static_cast<float>(payload.width),
-                static_cast<float>(ctx->target_height) / static_cast<float>(payload.height));
-        const float viewW = static_cast<float>(payload.width) * scale;
-        const float viewH = static_cast<float>(payload.height) * scale;
-        const float viewX = (static_cast<float>(ctx->target_width) - viewW) * 0.5f;
-        const float viewY = (static_cast<float>(ctx->target_height) - viewH) * 0.5f;
+        // The same fit touch input reverses (canvas_layout.hpp), so taps land where drawn.
+        const layout::Viewport view = layout::letterbox(static_cast<float>(payload.width),
+            static_cast<float>(payload.height), static_cast<float>(ctx->target_width),
+            static_cast<float>(ctx->target_height));
         const double keep = 1.0 - std::clamp(static_cast<double>(payload.dim), 0.0, 1.0);
         const WGPUColor blendConstant{keep, keep, keep, 1.0};
 
         wgpuRenderPassEncoderSetPipeline(pass, g_pipeline);
         wgpuRenderPassEncoderSetBlendConstant(pass, &blendConstant);
         wgpuRenderPassEncoderSetBindGroup(pass, 0, bindGroup, 0, nullptr);
-        wgpuRenderPassEncoderSetViewport(pass, viewX, viewY, viewW, viewH, 0.0f, 1.0f);
+        wgpuRenderPassEncoderSetViewport(pass, view.x, view.y, view.w, view.h, 0.0f, 1.0f);
         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
         wgpuBindGroupRelease(bindGroup);  // the pass holds its own reference
     }
@@ -335,6 +337,12 @@ bool target_active() {
     return g_targetActive.load();
 }
 
+bool source_size(uint32_t& width, uint32_t& height) {
+    width = g_sourceW;
+    height = g_sourceH;
+    return width != 0 && height != 0;
+}
+
 void push_frame(WGPUTextureView source, uint32_t sourceWidth, uint32_t sourceHeight, float dim,
     const float clearColor[3]) {
     if (g_target == 0) {
@@ -343,6 +351,10 @@ void push_frame(WGPUTextureView source, uint32_t sourceWidth, uint32_t sourceHei
     if (source != nullptr) {
         wgpuTextureViewAddRef(source);
         retire(source);
+    }
+    if (source != nullptr && sourceWidth != 0 && sourceHeight != 0) {
+        g_sourceW = sourceWidth;
+        g_sourceH = sourceHeight;
     }
     Payload payload{source, sourceWidth, sourceHeight, dim, {0.0f, 0.0f, 0.0f}};
     if (clearColor != nullptr) {

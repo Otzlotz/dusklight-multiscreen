@@ -28,6 +28,7 @@
 
 #include "host_services.hpp"
 
+#include "canvas_layout.hpp"
 #include "desktop_window.hpp"
 #include "present.hpp"
 
@@ -101,9 +102,12 @@ void release_canvas(Canvas& canvas) {
 }
 
 void update_canvas(const host::Gpu& gpu, Canvas& canvas) {
-    // dualscreen.cpp clamps the canvas to 320..2048 per side; do the same.
-    const uint32_t w = std::clamp<uint32_t>(g_surfaceW, 320, 2048);
-    const uint32_t h = std::clamp<uint32_t>(g_surfaceH, 320, 2048);
+    // Exactly the texture size dualscreen.cpp renders the dashboard at (608x448 is the game's
+    // framebuffer on PC). It does not always match the window's aspect, and then present.cpp
+    // letterboxes it: the case touch input has to get right.
+    const dsc::layout::AuxCanvas aux = dsc::layout::aux_canvas(g_surfaceW, g_surfaceH, 608, 448);
+    const uint32_t w = aux.texW;
+    const uint32_t h = aux.texH;
     if (canvas.texture == nullptr || canvas.width != w || canvas.height != h) {
         release_canvas(canvas);
         WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;

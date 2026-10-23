@@ -11,7 +11,7 @@ namespace dsc::desktop {
 
 struct TouchEvent {
     int action;  // 0 down, 1 move, 2 up (same codes as the Android bridge)
-    float u;     // 0..1 across the window
+    float u;     // 0..1 across the picture as drawn (not the window: it can be letterboxed)
     float v;
 };
 
@@ -40,7 +40,10 @@ bool install();
 void uninstall();
 // Game thread: which window to accept events for (matched by title) and its logical size.
 void set_target(const char* title, uint32_t width, uint32_t height);
-size_t drain(TouchEvent* out, size_t max);
+// Game thread: touch events since the last call, in 0..1 coordinates on the picture of
+// pictureW x pictureH that present.cpp letterboxes into the window (0x0 if none pushed yet).
+// Presses on the black bars are dropped.
+size_t drain(TouchEvent* out, size_t max, uint32_t pictureW, uint32_t pictureH);
 float take_zoom();
 }  // namespace mouse
 

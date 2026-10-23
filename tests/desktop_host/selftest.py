@@ -291,6 +291,46 @@ def run(exe, workdir, shots_dir):
         check("window_x=100" in stored and "window_width=800" in stored,
               "geometry persisted to the config file")
 
+        # letterbox: a window far wider than the dashboard's canvas may get (the canvas width
+        # is clamped, and above 2048 px it renders at 2x the canvas). The picture is then drawn
+        # with black bars, and a click must land where the picture is, not where it would be
+        # if it filled the window.
+        xdotool(display, "windowsize", wid, 2400, 600)
+        check(host.wait_log(r"\[surface\] 2400x600") is not None, "resize to 2400x600 reaches the mod")
+        time.sleep(1.0)
+        win = find_window(display)
+        _, x, y, w, h = win
+        wide = shot("04-letterboxed.png")
+        row = y + h // 2
+        lit = [px for px in range(x, x + w) if wide.pixel(px, row) != (0, 0, 0)]
+        if check(bool(lit), "letterboxed picture is visible"):
+            left, right = lit[0], lit[-1] + 1
+            content_w = right - left
+            check(left - x > 50 and (x + w) - right > 50,
+                  f"picture is pillarboxed: bars of {left - x} and {x + w - right} px")
+            # the picture keeps the dashboard's aspect (2048x896 here), so its height is the window's
+            content_h = h
+            # inside the green quadrant, away from the points check_canvas samples later (the
+            # tap marker stays on the picture)
+            tx = left + int(0.6 * content_w)
+            ty = y + int(0.4 * content_h)
+            before = len(touches(host.log()))
+            xdotool(display, "mousemove", tx, ty, "click", "1")
+            time.sleep(0.5)
+            t = touches(host.log())[before:]
+            check(len(t) >= 2 and abs(t[0][1] - 0.6) < 0.01 and abs(t[0][2] - 0.4) < 0.01,
+                  f"click on the drawn green quadrant maps to (0.6, 0.4) of the picture: {t[:1]}")
+            px = shot("05-letterboxed-click.png").pixel(tx, ty)
+            check(close_enough(px, WHITE), f"tap marker drawn right under the mouse ({px})")
+            before = len(touches(host.log()))
+            xdotool(display, "mousemove", x + (left - x) // 2, row, "click", "1")
+            time.sleep(0.3)
+            check(len(touches(host.log())) == before, "clicks on the black bars are ignored")
+        xdotool(display, "windowsize", wid, 800, 800)
+        check(host.wait_log(r"\[surface\] 800x800[\s\S]*\[surface\] 800x800") is not None,
+              "resize back to 800x800 reaches the mod")
+        time.sleep(1.5)  # the geometry is stored once the window has been still for a moment
+
         # borderless: recreates the window, which keeps drawing at the same place
         host.command("set window_borderless=true")
         check(host.wait_log(r"window 2 created") is not None, "borderless toggle recreates the window")
@@ -299,7 +339,7 @@ def run(exe, workdir, shots_dir):
         check(win is not None and win[1:] == (100, 150, 800, 800),
               f"recreated window keeps position and size {win[1:] if win else None}")
         if win:
-            check_canvas(shot("04-borderless.png"), win, "borderless")
+            check_canvas(shot("06-borderless.png"), win, "borderless")
 
         # off and on again
         host.command("set window_show=false")
@@ -310,7 +350,7 @@ def run(exe, workdir, shots_dir):
         check(win is not None, "switching it back on reopens it")
         time.sleep(1.0)
         if win:
-            check_canvas(shot("05-reopened.png"), win, "reopened")
+            check_canvas(shot("07-reopened.png"), win, "reopened")
 
         # the close button
         if win:
@@ -339,7 +379,7 @@ def run(exe, workdir, shots_dir):
               f"window reopens at the saved position and size {win[1:] if win else None}")
         time.sleep(1.0)
         if win:
-            check_canvas(shot("06-second-run.png"), win, "second run")
+            check_canvas(shot("08-second-run.png"), win, "second run")
         code = host.quit()
         check(code == 0 and "[result] errors=0" in host.log(), f"clean shutdown (exit {code})")
     finally:

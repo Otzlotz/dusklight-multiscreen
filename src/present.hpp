@@ -22,6 +22,9 @@ void set_window(WindowHandle window);
 bool has_target();
 // Thread-safe view of has_target() for the UI-thread surface callback.
 bool target_active();
+// Game thread: size of the last picture pushed with a source (what the target letterboxes).
+// False until one has been pushed. Input mapping uses it to undo the letterbox.
+bool source_size(uint32_t& width, uint32_t& height);
 // Game thread, once per frame from a GfxService stage callback. `source` may be null (clear
 // only, in clearColor); when non-null it must stay valid for the frame (the host records the
 // blit into the frame encoder). dim: 0 lit .. 1 black.

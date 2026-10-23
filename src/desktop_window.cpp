@@ -261,7 +261,10 @@ bool display_available() {
 }
 
 size_t drain_touch(TouchEvent* out, size_t max) {
-    return mouse::drain(out, max);
+    uint32_t pictureW = 0;
+    uint32_t pictureH = 0;
+    present::source_size(pictureW, pictureH);
+    return mouse::drain(out, max, pictureW, pictureH);
 }
 
 float take_pinch() {

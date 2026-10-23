@@ -17,6 +17,10 @@ the render callback records into a frame encoder that is submitted and presented
 `HookService::resolve` hands out the real SDL3 functions, just as the game's symbol manifest
 would.
 
+The test picture is rendered at exactly the size the dashboard would be
+(`dsc::layout::aux_canvas`, shared with `dualscreen.cpp`), so windows whose shape the dashboard
+cannot follow are letterboxed here just as they are in the game.
+
 Where the companion dashboard would draw, `main.cpp` draws a test pattern instead: red, green,
 blue and yellow quadrants, plus a white square wherever the last tap landed. Everything between
 that texture and the pixels on screen is the mod's real code.
@@ -45,10 +49,13 @@ python3 tests/desktop_host/selftest.py build-host/desktop_host --screenshots sho
 4. a drag arrives as down / move / up, two wheel notches as a 1.21× zoom
 5. clicks on the game's main window or the bare desktop are ignored
 6. resizing the window resizes the canvas, which keeps filling it
-7. moving and resizing are saved, and a second run reopens the window where it was left
-8. turning on *Borderless window* recreates the window, which keeps drawing in the same place
-9. switching the window off and on works; the close button turns it off without ending the game
-10. no WebGPU errors, and the mod leaves no window or present target behind
+7. in a window too wide for the dashboard's canvas (2400x600) the picture is letterboxed, a
+   click lands where the picture is drawn (not where it would be if it filled the window), the
+   marker appears under the mouse, and clicks on the black bars are ignored
+8. moving and resizing are saved, and a second run reopens the window where it was left
+9. turning on *Borderless window* recreates the window, which keeps drawing in the same place
+10. switching the window off and on works; the close button turns it off without ending the game
+11. no WebGPU errors, and the mod leaves no window or present target behind
 
 `--screenshots DIR` saves the screen after each step; `--keep` keeps the logs.
 
