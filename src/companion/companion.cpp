@@ -205,6 +205,8 @@ f32 s_mapViewOffZ = 0.0f;
 bool s_mapResetGlide = false;
 bool s_pageSliding = false;
 f32 s_mapResetRect[4];
+f32 s_mapZoomInRect[4];
+f32 s_mapZoomOutRect[4];
 
 bool s_dmapAvailable = false;
 bool s_dmapReady = false;

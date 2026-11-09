@@ -732,6 +732,10 @@ void setWinScissor(f32 x0, f32 y0, f32 x1, f32 y1);
 // Reset-view button rect (x0,y0,x1,y1), published by the map draw for the
 // touch hit test; w == 0 when hidden.
 extern f32 s_mapResetRect[4];
+// Zoom buttons beside Reset: the same step a pinch would make, for mice without a wheel and
+// for anyone who does not know the map can be pinched.
+extern f32 s_mapZoomInRect[4];
+extern f32 s_mapZoomOutRect[4];
 
 // Dungeon-map view (companion_dmap.cpp): live full-floor render of the
 // pause-menu dungeon map during gameplay (it fully replaces the minimap in

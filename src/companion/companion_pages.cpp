@@ -249,7 +249,7 @@ void strokeArrow(f32 cx, f32 cy, f32 size, f32 angleDeg, f32 thickness, GXColor 
 
 // Reset-view button, bottom right inside the map window. Shared by both map
 // modes, which also share the tap rect it publishes.
-void drawMapResetButton(f32 x1, f32 y1, bool viewMoved) {
+void drawMapResetButton(f32 x0, f32 x1, f32 y1, bool viewMoved) {
     drawTabPlate(x1 - 70.0f, y1 - 30.0f, 66.0f, 26.0f, viewMoved);
     drawTextFittedCentered(x1 - 37.0f, y1 - 12.0f, 13.0f, 8.0f, 60.0f,
         viewMoved ? TEXT_TAB_ACTIVE : TEXT_DIM, txt(STR_RESET));
@@ -257,6 +257,31 @@ void drawMapResetButton(f32 x1, f32 y1, bool viewMoved) {
     s_mapResetRect[1] = y1 - 30.0f;
     s_mapResetRect[2] = x1 - 4.0f;
     s_mapResetRect[3] = y1 - 4.0f;
+
+    // Zoom out / in, left of Reset on the same row: square plates the height of Reset's.
+    constexpr f32 kZoomBtn = 26.0f;
+    constexpr f32 kGap = 4.0f;
+    const f32 inX0 = s_mapResetRect[0] - kGap - kZoomBtn;
+    const f32 outX0 = inX0 - kGap - kZoomBtn;
+    // The Ooccoo plate (84 wide, drawOoccooButton) owns the left end of this row. On a map too
+    // narrow for both, the zoom buttons give way: the wheel and pinch still zoom.
+    if (outX0 < x0 + 4.0f + 84.0f + kGap) {
+        s_mapZoomOutRect[2] = s_mapZoomOutRect[0];  // hidden: rectHit never matches
+        s_mapZoomInRect[2] = s_mapZoomInRect[0];
+        return;
+    }
+    drawTabPlate(outX0, y1 - 30.0f, kZoomBtn, kZoomBtn, false);
+    drawTextCentered(outX0 + kZoomBtn * 0.5f, y1 - 11.0f, 16.0f, TEXT_DIM, "-");
+    drawTabPlate(inX0, y1 - 30.0f, kZoomBtn, kZoomBtn, false);
+    drawTextCentered(inX0 + kZoomBtn * 0.5f, y1 - 11.0f, 16.0f, TEXT_DIM, "+");
+    s_mapZoomOutRect[0] = outX0;
+    s_mapZoomOutRect[1] = y1 - 30.0f;
+    s_mapZoomOutRect[2] = outX0 + kZoomBtn;
+    s_mapZoomOutRect[3] = y1 - 4.0f;
+    s_mapZoomInRect[0] = inX0;
+    s_mapZoomInRect[1] = y1 - 30.0f;
+    s_mapZoomInRect[2] = inX0 + kZoomBtn;
+    s_mapZoomInRect[3] = y1 - 4.0f;
 }
 
 // Ooccoo quick-use, bottom LEFT inside the map window, mirroring the Reset
@@ -533,7 +558,7 @@ bool drawDungeonMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     dComIfGp_getCurrentGrafPort()->setup2D();
 
     const bool viewMoved = !s_dmapFollow || s_dmapFloorSel != DMAP_FLOOR_FOLLOW;
-    drawMapResetButton(x1, y1, viewMoved);
+    drawMapResetButton(x0, x1, y1, viewMoved);
     return true;
 }
 
@@ -1144,7 +1169,7 @@ void drawMiniMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
 
     const bool viewMoved = s_mapZoom > 1.01f || s_mapZoom < 0.99f ||
         s_mapViewOffX != 0.0f || s_mapViewOffZ != 0.0f;
-    drawMapResetButton(x1, y1, viewMoved);
+    drawMapResetButton(x0, x1, y1, viewMoved);
 }
 
 }  // namespace

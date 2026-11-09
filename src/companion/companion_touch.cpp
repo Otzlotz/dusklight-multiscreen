@@ -871,6 +871,15 @@ void handleTouch(f32 w, f32 h) {
             // view home; the dungeon's zoom/center ride its existing
             // room-follow glide, re-engaged here WITHOUT s_dmapResetReq —
             // that flag's snap is for stage init, not for this button.
+            // Zoom buttons: one pinch-sized step each way (x1.25 in, /1.25 out), through the
+            // same accumulator a pinch feeds, so both map kinds clamp and react as to a pinch.
+            if (rectHit(s_mapZoomInRect, tx, ty) || rectHit(s_mapZoomOutRect, tx, ty)) {
+                const bool zoomIn = rectHit(s_mapZoomInRect, tx, ty);
+                s_mapPinchDeltaMilli.fetch_add(zoomIn ? 250 : -200);
+                s_mapResetGlide = false;
+                queueSound(Z2SE_SY_CURSOR_OK, HAPTIC_PRESS);
+                return;
+            }
             if (rectHit(s_mapResetRect, tx, ty)) {
                 s_mapResetGlide = true;
                 if (s_dmapAvailable) {
