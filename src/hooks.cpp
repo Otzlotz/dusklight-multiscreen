@@ -130,8 +130,10 @@ void syncPaneVisibility(dMeter2Draw_c* md, bool dualScreenHud, bool mainHudResto
     CPaneMgr* cinematicOnlyPanes[] = {md->mpLifeParent, md->mpLightDropParent, md->mpButtonParent};
     for (CPaneMgr* pane : cinematicOnlyPanes) {
         if (pane != NULL) {
-            const bool show =
-                state != STATE_CINEMATIC || (pane == md->mpLifeParent && lowLifeHearts);
+            // "Hearts and buttons only" keeps the vessel of light off the main window too.
+            const bool trimmed = pane == md->mpLightDropParent && dusk::dualscreen::mainHudTrimmed();
+            const bool show = !trimmed &&
+                (state != STATE_CINEMATIC || (pane == md->mpLifeParent && lowLifeHearts));
             if (show) {
                 pane->show();
             } else {

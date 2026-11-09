@@ -1013,9 +1013,6 @@ void drawFunctionalTopBar(f32 w) {
     // whatever the FPS and battery readouts occupy.
     const f32 left = FN_CORNER_MARGIN + FN_CORNER + FN_GAP;
     const f32 right = w - left;
-    if (dualscreen::minimalHud()) {
-        return;
-    }
     drawFpsReadout(8.0f, baseline);
     // drawBattery self-gates on a reported percentage, so desktop shows
     // nothing here rather than an empty glyph.

@@ -1545,26 +1545,19 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
         s_bandK = std::max(1.0f, std::min({w / 560.0f, byHeight, 1.6f}));
     }
     const f32 x1 = w - 6.0f;
-    const bool hidden = dualscreen::hudHidden();
-    if (!hidden) {
-        drawTopBar(md, w, x1);
-    }
+    drawTopBar(md, w, x1);
 
     // Controller cluster, top-right (also publishes the equip drop rects —
     // drawEquipTargets and the touch pass read them later this frame).
-    if (!hidden) {
-        drawItemCluster(x1, HEARTS_H + 42.0f);
-    }
+    drawItemCluster(x1, HEARTS_H + 42.0f);
     drawSpecialPanel(w, h);
 
     // Below the controller cluster: tears of light OR dungeon icons — they
     // never appear at the same time.
-    if (!dualscreen::minimalHud()) {
-        drawDungeonIcons(x1 - 44.0f, h - TABS_H - 124.0f);
-        drawVesselOfLight(md, x1, h);
-    }
+    drawDungeonIcons(x1 - 44.0f, h - TABS_H - 124.0f);
+    drawVesselOfLight(md, x1, h);
 
-    const f32 cy0 = hidden ? 6.0f : HEARTS_H + 8.0f;
+    const f32 cy0 = HEARTS_H + 8.0f;
     const f32 cy1 = h - TABS_H - 6.0f;
     drawContentWindow(12.0f, w - 158.0f * s_bandK, cy0, cy1);
 
@@ -1573,9 +1566,7 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
     // without this Cinematic would have no visible oxygen meter on either
     // screen. Oxygen only: the top bar already carries the compact oil gauge
     // in this layout.
-    if (!dualscreen::minimalHud()) {
-        drawMeterBar(16.0f, w - 158.0f * s_bandK - 16.0f, cy0 + 11.0f, 14.0f, false);
-    }
+    drawMeterBar(16.0f, w - 158.0f * s_bandK - 16.0f, cy0 + 11.0f, 14.0f, false);
 
     // Tab bar below the content window.
     constexpr GXColor COL_SCRIM = {11, 10, 8, 170};
@@ -1583,9 +1574,7 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
     drawTabs(12.0f, w - 158.0f * s_bandK, h);
 
     // Equip drop targets on top of everything in the cluster margin.
-    if (!hidden) {
-        drawEquipTargets();
-    }
+    drawEquipTargets();
 
     // Right band, stacked bottom-up: status row, d-pad, transform button.
     // Each reports the height it used, so anything hidden (FPS off, no
@@ -1597,30 +1586,24 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
     s_transformBtnRect[0] = 0.0f;
     s_transformBtnRect[2] = 0.0f;
     f32 bandY = h - 17.0f;
-    const bool minimal = dualscreen::minimalHud();
-    const f32 statusH = minimal ? 0.0f : drawStatusCorner(x1, bandY);
+    const f32 statusH = drawStatusCorner(x1, bandY);
     if (statusH > 0.0f) {
         bandY -= statusH + BAND_GAP_STATUS;
     }
-    const f32 dpadH = minimal ? 0.0f : drawDpadGlyph(md, x1, bandY);
+    const f32 dpadH = drawDpadGlyph(md, x1, bandY);
     if (dpadH > 0.0f) {
         bandY -= dpadH + BAND_GAP;
     }
-    if (!hidden) {
-        drawTransformButton(x1, bandY);
-    }
+    drawTransformButton(x1, bandY);
 }
 
 // Functional: the gameplay HUD is on the main screen, so this becomes a
 // control surface — slim status strip, utility column left, item buttons
 // right, content window centred with its tabs beneath.
 void drawDashboardFunctional(dMeter2Draw_c* md, f32 w, f32 h) {
-    const bool hidden = dualscreen::hudHidden();
-    if (!hidden) {
-        drawFunctionalTopBar(w);
-    }
+    drawFunctionalTopBar(w);
 
-    const f32 cy0 = hidden ? 4.0f : FN_TOPBAR_H + 4.0f;
+    const f32 cy0 = FN_TOPBAR_H + 4.0f;
     const f32 cy1 = h - TABS_H - 4.0f;
     // Columns are exactly as wide as the corner boxes, so the content window
     // takes everything between them and nothing can overhang.
@@ -1631,17 +1614,14 @@ void drawDashboardFunctional(dMeter2Draw_c* md, f32 w, f32 h) {
     // edge, and the content window sits FN_GAP from the boxes. The stagger
     // is capped so Y never reaches past the boxes, which keeps both sides
     // the same width and the window genuinely centred.
-    // Hidden HUD: the item buttons are gone, so the window takes the right column's room.
     const f32 sideInset = FN_CORNER_MARGIN + FN_CORNER + FN_GAP;
     const f32 wx0 = sideInset;
-    const f32 wx1 = hidden ? w - FN_GAP : w - sideInset;
+    const f32 wx1 = w - sideInset;
     // Content window FIRST: the buttons and their labels sit slightly over
     // its edges, so drawing it afterwards would paint over them.
     drawContentWindow(wx0, wx1, cy0, cy1);
 
-    if (!hidden) {
-        drawFunctionalCorners(md, w, h);
-    }
+    drawFunctionalCorners(md, w, h);
     // Left column strictly between the two corner boxes (their exact top/
     // bottom edges, inset by the gap) so it can't overlap either corner.
     const f32 topCornerBottom = FN_TOPBAR_H + FN_CORNER_MARGIN + FN_CORNER;
@@ -1652,9 +1632,7 @@ void drawDashboardFunctional(dMeter2Draw_c* md, f32 w, f32 h) {
     // Must match drawFunctionalCorners' own geometry exactly.
     const f32 iCenterY = FN_TOPBAR_H + FN_CORNER_MARGIN + FN_CORNER * 0.5f;
     const f32 iiCenterY = h - FN_CORNER_MARGIN - FN_CORNER * 0.5f;
-    if (!hidden) {
-        drawFunctionalItemButtons(md, rightX, iCenterY, iiCenterY);
-    }
+    drawFunctionalItemButtons(md, rightX, iCenterY, iiCenterY);
 
     // No scrim here: drawTabs lays its own bed for this mode, matching the
     // content window's fill and frame.

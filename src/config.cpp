@@ -14,37 +14,35 @@
 namespace dsc::config {
 namespace {
 
-ConfigVarHandle g_hudMode = 0;
 ConfigVarHandle g_haptics = 0;
 ConfigVarHandle g_fpsOnCompanion = 0;
 ConfigVarHandle g_guideEnabled = 0;
-ConfigVarHandle g_keepMainHud = 0;
-ConfigVarHandle g_hudDetail = 0;
+ConfigVarHandle g_mainHud = 0;
 ConfigVarHandle g_trackerChecks = 0;
 ConfigVarHandle g_trackerPort = 0;
 
-const char* const kHudModes[] = {"Wii U style (HUD on bottom)", "3DS style (hearts + A/B on top)"};
-const char* const kHudDetails[] = {"Show everything", "Hearts and buttons only", "Hide all"};
+// Main-window HUD levels; the order is the stored value.
+const char* const kMainHudLevels[] = {"Hide all", "Hearts and buttons only", "Show all"};
+constexpr int64_t kMainHudHearts = 1;
+constexpr int64_t kMainHudShowAll = 2;
 
 // Pull every var into the in-memory settings the ported companion code reads.
 void sync_from_config() {
     auto& s = dusk::getSettings();
     bool b = false;
     int64_t i = 0;
-    if (svc_config->get_int(mod_ctx, g_hudMode, &i) == MOD_OK) {
-        s.game.dualScreenHudMode.setValue(i == 0 ? kDualHudCinematic : kDualHudFunctional);
+    if (svc_config->get_int(mod_ctx, g_mainHud, &i) == MOD_OK) {
+        // Hearts and buttons on the main window is the 3DS split; the others use the Wii U one
+        // (hide all: everything on the second screen; show all: it shows a copy of it).
+        s.game.dualScreenHudMode.setValue(i == kMainHudHearts ? kDualHudFunctional : kDualHudCinematic);
+        dusk::dualscreen::setMainHudKept(i == kMainHudShowAll);
+        dusk::dualscreen::setMainHudTrimmed(i == kMainHudHearts);
     }
     if (svc_config->get_bool(mod_ctx, g_haptics, &b) == MOD_OK) {
         s.game.dualScreenHaptics.setValue(b);
     }
     if (svc_config->get_bool(mod_ctx, g_guideEnabled, &b) == MOD_OK) {
         s.game.guideEnabled.setValue(b);
-    }
-    if (svc_config->get_bool(mod_ctx, g_keepMainHud, &b) == MOD_OK) {
-        dusk::dualscreen::setMainHudKept(b);
-    }
-    if (svc_config->get_int(mod_ctx, g_hudDetail, &i) == MOD_OK) {
-        dusk::dualscreen::setHudDetail(static_cast<int>(i));
     }
     if (svc_config->get_bool(mod_ctx, g_trackerChecks, &b) == MOD_OK) {
         dsc::tracker::set_enabled(b);
@@ -82,7 +80,7 @@ bool register_int(const char* name, int64_t def, ConfigVarHandle& out) {
 }
 
 ModResult add_bound(UiElementHandle panel, UiControlKind kind, const char* label, const char* help,
-    ConfigVarHandle var, const char* const* options = kHudModes, size_t optionCount = 2) {
+    ConfigVarHandle var, const char* const* options = kMainHudLevels, size_t optionCount = 3) {
     UiControlDesc control = UI_CONTROL_DESC_INIT;
     control.kind = kind;
     control.label = label;
@@ -107,10 +105,13 @@ bool browser_disabled(ModContext*, void*) {
 }
 
 ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
-    ModResult r = add_bound(panel, UI_CONTROL_DROPDOWN, "Layout",
-        "Wii U style moves the whole HUD to the bottom screen. 3DS style keeps hearts and the "
-        "A/B buttons on the main screen and turns the bottom screen into a control surface.",
-        g_hudMode);
+    ModResult r = add_bound(panel, UI_CONTROL_DROPDOWN, "HUD on main window",
+        "Hide all moves the whole HUD to the second screen. Hearts and buttons only keeps the "
+        "hearts and the A/B buttons on the main window and nothing else, and turns the second "
+        "screen into a control surface. Show all leaves the game's own HUD as if this mod were "
+        "not installed (for HUD mods such as Twilight HD); the second screen still shows "
+        "everything.",
+        g_mainHud);
     if (r != MOD_OK) {
         return r;
     }
@@ -141,21 +142,6 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
             return r;
         }
     }
-    r = add_bound(panel, UI_CONTROL_TOGGLE, "Keep HUD on main screen",
-        "Leave the game's own HUD on the main screen as if this mod were not installed. The "
-        "second screen still shows everything. Use this with HUD mods such as Twilight HD.",
-        g_keepMainHud);
-    if (r != MOD_OK) {
-        return r;
-    }
-    r = add_bound(panel, UI_CONTROL_DROPDOWN, "HUD on second screen",
-        "Hearts and buttons only leaves out the rupee, key and oil counters, gauges, dungeon "
-        "icons, vessel of light, FPS and d-pad hint. Hide all also leaves out the hearts and "
-        "buttons: only the map and the other pages remain.",
-        g_hudDetail, kHudDetails, std::size(kHudDetails));
-    if (r != MOD_OK) {
-        return r;
-    }
     r = add_bound(panel, UI_CONTROL_TOGGLE, "FPS counter on bottom screen",
         "Draw the frame-rate counter on the companion instead of the main screen.",
         g_fpsOnCompanion);
@@ -183,11 +169,9 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
 }  // namespace
 
 bool init() {
-    if (!register_int("hud_mode", 1, g_hudMode) || !register_bool("haptics", true, g_haptics) ||
+    if (!register_int("main_hud", kMainHudHearts, g_mainHud) || !register_bool("haptics", true, g_haptics) ||
         !register_bool("fps_on_companion", false, g_fpsOnCompanion) ||
         !register_bool("guide_enabled", true, g_guideEnabled) ||
-        !register_bool("keep_main_hud", false, g_keepMainHud) ||
-        !register_int("hud_detail", 0, g_hudDetail) ||
         !register_bool("tracker_checks", true, g_trackerChecks) ||
         !register_int("tracker_port", dsc::tracker::kDefaultPort, g_trackerPort))
     {

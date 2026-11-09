@@ -572,7 +572,7 @@ void drawTopBar(dMeter2Draw_c* md, f32 w, f32 x1) {
         drawTimgTinted(line, 0.0f, HEARTS_H + 2.0f, w, 5.0f, 150, 0x00000000u, 0xA89C74FFu);
     }
     f32 cursor = x1;
-    if (md != NULL && !dualscreen::minimalHud()) {
+    if (md != NULL) {
         // dropPlate: the counter's backdrop blob extends well past the gem and
         // would otherwise hold the visible art away from the right edge.
         f32 map[5] = {};

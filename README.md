@@ -116,11 +116,12 @@ cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir b
 
 ## Settings (Mods panel)
 
-- **Layout** — *Wii U style* (whole HUD on the bottom screen) or *3DS style* (hearts and A/B stay on
-  the main screen, the bottom screen becomes a control surface).
+- **HUD on main window** — *Hide all* (the whole HUD on the second screen, Wii U style), *Hearts
+  and buttons only* (hearts and A/B stay on the main window and nothing else of the HUD does; the
+  second screen becomes a control surface, 3DS style; the default) or *Show all* (the game's own
+  HUD untouched as without this mod, for HUD mods such as Twilight HD; the second screen still
+  shows everything).
 - **FPS counter on bottom screen**, **Walkthrough guide**.
-- **Keep HUD on main screen** — leave the game's own HUD on the main screen as without this mod
-  (for HUD mods such as Twilight HD); the second screen still shows everything.
 - **Second screen window**, **Borderless window**, **UI size**.
 
 ## Randomizer checks on the map (Dusklight Item Tracker)
@@ -181,7 +182,7 @@ nothing changes.
 | #1 real item slots for I/II | Slot I was already fixed upstream (v0.1.3). Slot II stays the X/Y exchange: its natural button bit is B, which the game uses. |
 | #2 guide marker jumps to the wrong chapter | Fixed: the story progress sets the chapter range, the place only picks within it (`src/guide/progress.hpp`, unit-tested with the reported cases). |
 | #3 Midna button fires the Z item when Call Midna is moved | Fixed: with Call Midna bound, the button presses that action (`midna_bind` in `src/hooks.cpp`). |
-| #3 option to keep the HUD on the main screen | Added: *Keep HUD on main screen*. |
+| #3 option to keep the HUD on the main screen | Added: *Show all* in *HUD on main window*. |
 | #3 the Z item shows on slot I with Twilight HD | Both mods use save slot index 2 for a third item button, so slot I *is* Twilight HD's Z slot. Twilight HD only detects a companion compiled into the game (igawa6's fork), not this mod, so it cannot hand the slot over. Open. |
 | #3 missing A/B/Z graphics with Twilight HD in the Wii U layout | Not reproduced (needs the game and Twilight HD). Open. |
 
@@ -233,7 +234,6 @@ world map, randomizer checks, pinch input) are Otzlotz's, written with Claude.
 
 ## Second-screen view options
 
-- **HUD on second screen** (Mods panel): *Show everything*, *Hearts and buttons only*, or *Hide all* (only the map and the other pages).
 - **World map**: tap a region to zoom into it and see its randomizer checks (needs TPTracker's
   data); tap another region to switch, tap the selected one or empty space to go back. The name
   plate shows collected/total. Checks of stages that are not loaded sit at their raw stage

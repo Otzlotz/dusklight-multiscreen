@@ -61,15 +61,14 @@ bool mainHudActive();
 // "Keep HUD on main screen": the game's HUD stays on the main screen untouched (for HUD mods
 // that restyle it); the companion still shows its own copy. Only the main-screen hooks read it.
 bool mainHudKept();
-// HUD detail on the second screen, three levels (the Mods panel's "HUD on second screen"):
-//   0 everything;
-//   1 minimal: only the hearts and the buttons; counters, gauges, dungeon icons, the vessel of
-//     light, the status readouts and the d-pad hint are left out;
-//   2 hidden: not even those; only the pages (map, items, ...) and their tabs remain.
-// minimalHud() is true at levels 1 and 2, hudHidden() at level 2 only.
-bool minimalHud();
-bool hudHidden();
-void setHudDetail(int level);
+// "HUD on main window" (Mods panel), set as one of three levels that config.cpp turns into the
+// layout, mainHudKept() and this:
+//   hide all           the whole HUD is on the second screen (Wii U layout);
+//   hearts and buttons only the hearts and A/B/Z stay on the main window, nothing else of the
+//                      HUD does (3DS layout, and the vessel of light stays off too: this flag);
+//   show all           the game's HUD untouched (mainHudKept()).
+bool mainHudTrimmed();
+void setMainHudTrimmed(bool trimmed);
 void setMainHudKept(bool kept);
 
 // Cinematic safety net: latched true while Link's health is low enough that
