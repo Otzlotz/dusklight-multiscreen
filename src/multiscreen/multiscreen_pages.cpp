@@ -1361,9 +1361,10 @@ void drawMiniMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     // texture keeps filling the map area while covering up to ~3x the world.
     const f32 zoomIn = s_mapZoom > 1.0f ? s_mapZoom : 1.0f;
     s_mapRenderScale = s_mapZoom < 1.0f ? 1.0f / s_mapZoom : 1.0f;
-    // Contain-fit, matching the dungeon map. A cover-fit (larger ratio) would
-    // crop the top and bottom of the roughly square map on a 16:9 companion.
-    const f32 fitScale = availW / texW < availH / texH ? availW / texW : availH / texH;
+    // Cover-fit: the roughly square render fills the window's width too, so panning never
+    // shows the texture's hard left and right edges. The crop at top and bottom costs nothing:
+    // panning re-centres the render, so every part of the map stays reachable.
+    const f32 fitScale = availW / texW > availH / texH ? availW / texW : availH / texH;
     const f32 scale = fitScale * zoomIn;
     const f32 drawW = texW * scale;
     const f32 drawH = texH * scale;
