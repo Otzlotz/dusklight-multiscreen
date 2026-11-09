@@ -7,7 +7,7 @@
 namespace dsc::tracker {
 namespace {
 
-using json = nlohmann::json;
+using nlohmann::json;
 
 bool read_pos(const json& j, float out[3]) {
     if (!j.is_array() || j.size() != 3) {

@@ -36,21 +36,31 @@ SeedSettings loaded_seed_settings(const std::filesystem::path& dusklightData) {
     std::error_code ec;
     std::string seed;
     if (s_slot >= 0) {
+        // <Dusklight data>/<region>/Card <X>/<save>.mods/dev.twilitrealm.randomizer.json, three
+        // levels down: never walk the whole data folder (texture packs, logs, caches).
         fs::file_time_type newest{};
-        for (const auto& card : fs::directory_iterator(dusklightData, ec)) {
-            for (const auto& dir : fs::recursive_directory_iterator(card.path(), ec)) {
-                if (dir.path().filename() != "dev.twilitrealm.randomizer.json") {
+        for (const auto& region : fs::directory_iterator(dusklightData, ec)) {
+            if (!region.is_directory(ec)) {
+                continue;
+            }
+            for (const auto& card : fs::directory_iterator(region.path(), ec)) {
+                if (card.path().filename().string().rfind("Card", 0) != 0) {
                     continue;
                 }
-                std::string json;
-                if (!read_file(dir.path().string(), json)) {
-                    continue;
-                }
-                const std::string name = seed_name_for_slot(json, s_slot);
-                const auto when = fs::last_write_time(dir.path(), ec);
-                if (!name.empty() && (seed.empty() || when > newest)) {
-                    seed = name;
-                    newest = when;
+                for (const auto& save : fs::directory_iterator(card.path(), ec)) {
+                    const fs::path file = save.path() / "dev.twilitrealm.randomizer.json";
+                    std::string json;
+                    if (save.path().extension() != ".mods" ||
+                        !read_file(file.string(), json))
+                    {
+                        continue;
+                    }
+                    const std::string name = seed_name_for_slot(json, s_slot);
+                    const auto when = fs::last_write_time(file, ec);
+                    if (!name.empty() && (seed.empty() || when > newest)) {
+                        seed = name;
+                        newest = when;
+                    }
                 }
             }
         }

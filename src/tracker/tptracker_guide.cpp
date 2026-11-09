@@ -7,7 +7,7 @@
 namespace dsc::tracker {
 namespace {
 
-using json = nlohmann::json;
+using nlohmann::json;
 
 std::string esc(const std::string& s) {
     std::string o;
