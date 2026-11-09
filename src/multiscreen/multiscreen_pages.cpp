@@ -256,52 +256,52 @@ f32 mapUiK() {
     return dusk::dualscreen::mainHudRestored() ? 1.0f : s_bandK;
 }
 
-void drawMapResetButton(f32 x0, f32 x1, f32 y1, bool viewMoved) {
+// The zoom strip down the map window's right edge: + above, - below, each half the window's
+// height. Everything else on the right (Reset, World/Area, Warp) sits left of it.
+f32 mapStripW() {
+    return 34.0f * mapUiK();
+}
+
+void drawMapResetButton(f32 x0, f32 y0, f32 x1, f32 y1, bool viewMoved) {
+    (void)x0;
     const f32 k = mapUiK();
-    drawTabPlate(x1 - 70.0f * k, y1 - 30.0f * k, 66.0f * k, 26.0f * k, viewMoved);
-    drawTextFittedCentered(x1 - 37.0f * k, y1 - 12.0f * k, 13.0f * k, 8.0f, 60.0f * k,
+    const f32 sx0 = x1 - mapStripW();  // strip's left edge
+    drawTabPlate(sx0 - 70.0f * k, y1 - 30.0f * k, 66.0f * k, 26.0f * k, viewMoved);
+    drawTextFittedCentered(sx0 - 37.0f * k, y1 - 12.0f * k, 13.0f * k, 8.0f, 60.0f * k,
         viewMoved ? TEXT_TAB_ACTIVE : TEXT_DIM, txt(STR_RESET));
-    s_mapResetRect[0] = x1 - 70.0f * k;
+    s_mapResetRect[0] = sx0 - 70.0f * k;
     s_mapResetRect[1] = y1 - 30.0f * k;
-    s_mapResetRect[2] = x1 - 4.0f * k;
+    s_mapResetRect[2] = sx0 - 4.0f * k;
     s_mapResetRect[3] = y1 - 4.0f * k;
 
-    // Zoom out / in, left of Reset on the same row: square plates the height of Reset's.
-    const f32 kZoomBtn = 26.0f * k;
-    const f32 kGap = 4.0f * k;
-    const f32 inX0 = s_mapResetRect[0] - kGap - kZoomBtn;
-    const f32 outX0 = inX0 - kGap - kZoomBtn;
-    // The Ooccoo plate (84 wide, drawOoccooButton) owns the left end of this row. On a map too
-    // narrow for both, the zoom buttons give way: the wheel and pinch still zoom.
-    if (outX0 < x0 + 4.0f * k + 84.0f * k + kGap) {
-        s_mapZoomOutRect[2] = s_mapZoomOutRect[0];  // hidden: rectHit never matches
-        s_mapZoomInRect[2] = s_mapZoomInRect[0];
-        return;
-    }
-    // The glyphs are geometry, not font characters: crisp at any UI size, and no dependence on
-    // which characters the game's font has.
-    const f32 kBarLen = 12.0f * k;
-    const f32 kBarThick = 2.0f * k;
+    // Zoom in (top half) / out (bottom half). The glyphs are geometry, not font characters:
+    // crisp at any UI size, and no dependence on which characters the game's font has.
+    const f32 gap = 2.0f;
+    const f32 bx0 = sx0 + 4.0f * k;
+    const f32 bx1 = x1 - 4.0f * k;
+    const f32 midY = (y0 + y1) * 0.5f;
+    const f32 barLen = 14.0f * k;
+    const f32 barThick = 3.0f * k;
     constexpr GXColor kGlyph = {0xA6, 0x9C, 0x82, 0xFF};  // TEXT_DIM, as the Reset label
-    const f32 cy = y1 - 17.0f * k;
-    drawTabPlate(outX0, y1 - 30.0f * k, kZoomBtn, kZoomBtn, false);
-    const f32 outCx = outX0 + kZoomBtn * 0.5f;
-    fillRect(outCx - kBarLen * 0.5f, cy - kBarThick * 0.5f, outCx + kBarLen * 0.5f,
-        cy + kBarThick * 0.5f, kGlyph);
-    drawTabPlate(inX0, y1 - 30.0f * k, kZoomBtn, kZoomBtn, false);
-    const f32 inCx = inX0 + kZoomBtn * 0.5f;
-    fillRect(inCx - kBarLen * 0.5f, cy - kBarThick * 0.5f, inCx + kBarLen * 0.5f,
-        cy + kBarThick * 0.5f, kGlyph);
-    fillRect(inCx - kBarThick * 0.5f, cy - kBarLen * 0.5f, inCx + kBarThick * 0.5f,
-        cy + kBarLen * 0.5f, kGlyph);
-    s_mapZoomOutRect[0] = outX0;
-    s_mapZoomOutRect[1] = y1 - 30.0f * k;
-    s_mapZoomOutRect[2] = outX0 + kZoomBtn;
-    s_mapZoomOutRect[3] = y1 - 4.0f * k;
-    s_mapZoomInRect[0] = inX0;
-    s_mapZoomInRect[1] = y1 - 30.0f * k;
-    s_mapZoomInRect[2] = inX0 + kZoomBtn;
-    s_mapZoomInRect[3] = y1 - 4.0f * k;
+    const f32 cx = (bx0 + bx1) * 0.5f;
+    const f32 inCy = (y0 + midY) * 0.5f;
+    const f32 outCy = (midY + y1) * 0.5f;
+    drawTabPlate(bx0, y0 + gap, bx1 - bx0, midY - y0 - gap * 1.5f, false);
+    drawTabPlate(bx0, midY + gap * 0.5f, bx1 - bx0, y1 - midY - gap * 1.5f, false);
+    fillRect(cx - barLen * 0.5f, inCy - barThick * 0.5f, cx + barLen * 0.5f,
+        inCy + barThick * 0.5f, kGlyph);
+    fillRect(cx - barThick * 0.5f, inCy - barLen * 0.5f, cx + barThick * 0.5f,
+        inCy + barLen * 0.5f, kGlyph);
+    fillRect(cx - barLen * 0.5f, outCy - barThick * 0.5f, cx + barLen * 0.5f,
+        outCy + barThick * 0.5f, kGlyph);
+    s_mapZoomInRect[0] = bx0;
+    s_mapZoomInRect[1] = y0 + gap;
+    s_mapZoomInRect[2] = bx1;
+    s_mapZoomInRect[3] = midY - gap * 0.5f;
+    s_mapZoomOutRect[0] = bx0;
+    s_mapZoomOutRect[1] = midY + gap * 0.5f;
+    s_mapZoomOutRect[2] = bx1;
+    s_mapZoomOutRect[3] = y1 - gap;
 }
 
 // Ooccoo quick-use, bottom LEFT inside the map window, mirroring the Reset
@@ -770,7 +770,7 @@ bool drawDungeonMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     dComIfGp_getCurrentGrafPort()->setup2D();
 
     const bool viewMoved = !s_dmapFollow || s_dmapFloorSel != DMAP_FLOOR_FOLLOW;
-    drawMapResetButton(x0, x1, y1, viewMoved);
+    drawMapResetButton(x0, y0, x1, y1, viewMoved);
     return true;
 }
 
@@ -1423,7 +1423,7 @@ void drawMiniMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
 
     const bool viewMoved = s_mapZoom > 1.01f || s_mapZoom < 0.99f ||
         s_mapViewOffX != 0.0f || s_mapViewOffZ != 0.0f;
-    drawMapResetButton(x0, x1, y1, viewMoved);
+    drawMapResetButton(x0, y0, x1, y1, viewMoved);
 }
 
 }  // namespace
@@ -1580,7 +1580,7 @@ void drawCinematicContextTab(f32 /*x0*/, f32 y0, f32 x1, f32 y1) {
     const f32 tw = 70.0f * mapUiK();
     const f32 th = 28.0f * mapUiK();
     const bool onMap = s_page.load() == PAGE_MAP;
-    const f32 tx = x1 - 4.0f - tw;
+    const f32 tx = x1 - 4.0f - tw - (onMap ? mapStripW() : 0.0f);
     const f32 ty = onMap ? y0 + 4.0f : y1 - 4.0f - th;
     drawContextTab(tx, ty, tx + tw, ty + th);
     if (onMap && s_dmapAvailable && s_dmapFloorPickOpen) {
@@ -2056,7 +2056,7 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
 
     const bool viewMoved = s_worldZoom > 1.01f || s_worldPanX != 0.0f || s_worldPanY != 0.0f ||
         s_worldSel >= 0;
-    drawMapResetButton(x0, x1, y1, viewMoved);
+    drawMapResetButton(x0, y0, x1, y1, viewMoved);
 }
 
 // The "Area | World" switch, top-right of the map window (the name plate owns the top-left).
@@ -2067,7 +2067,7 @@ void drawWorldToggle(f32 x1, f32 y0) {
     // The Wii U layout floats the context tab (Warp) at the map's top-right
     // (drawCinematicContextTab: 70 wide, same inset), so the switch sits left of it.
     const f32 ctxW = dusk::dualscreen::mainHudRestored() ? 0.0f : (70.0f + 4.0f) * k;
-    const f32 bx = x1 - 4.0f - ctxW - W;
+    const f32 bx = x1 - mapStripW() - 4.0f * k - ctxW - W;
     const f32 by = y0 + 4.0f;
     drawTabPlate(bx, by, W, H, s_mapWorldView);
     drawTextFittedCentered(bx + W * 0.5f, by + 17.0f * k, 12.0f * k, 8.0f, W - 6.0f,
