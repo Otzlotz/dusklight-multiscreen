@@ -77,6 +77,10 @@ bool tptracker_markers(const char* stage, std::vector<MapMarker>& out);
 // mods folder; nullptr when it is not installed or the stage has none. (tptracker_source.cpp)
 const std::vector<TpCheck>* tptracker_data_checks(const char* stage);
 
+// TPTracker's name for the area a stage is ("F_SP108" -> "Faron Woods"); the stage name itself when
+// it has none. (tptracker_source.cpp)
+const char* tptracker_stage_label(const char* stage);
+
 // The Archipelago mod's status for the check called `name` (a TPTracker data check). False when
 // that mod is not installed (or does not export the service) or has no such check in the slot.
 // Game thread. (tptracker_source.cpp)

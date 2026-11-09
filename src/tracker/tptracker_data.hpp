@@ -31,7 +31,8 @@ struct TpCheck {
 using TpStageChecks = std::unordered_map<std::string, std::vector<TpCheck>>;
 
 // False when either JSON is malformed or has no checks.
+// `labels`, when given, receives the catalogue's stage -> area name ("F_SP108" -> "Faron Woods").
 bool parse_tptracker_data(std::string_view catalogue, std::string_view positions,
-    TpStageChecks& out);
+    TpStageChecks& out, std::unordered_map<std::string, std::string>* labels = nullptr);
 
 }  // namespace dsc::tracker

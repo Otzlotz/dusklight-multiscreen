@@ -25,6 +25,7 @@ namespace {
 constexpr const char* kTpTrackerId = "com.mikey022.tp_randomizer_tracker";
 
 TpStageChecks s_data;
+std::unordered_map<std::string, std::string> s_labels;
 bool s_tried = false;
 int s_slot = -1;  // the loaded save slot, -1 before one is loaded
 
@@ -116,7 +117,7 @@ void load_data() {
             mods.string());
         return;
     }
-    if (!parse_tptracker_data(catalogue, positions, s_data)) {
+    if (!parse_tptracker_data(catalogue, positions, s_data, &s_labels)) {
         mods::log::warn("could not read TPTracker's check data");
         return;
     }
@@ -212,6 +213,14 @@ void export_check_guide(const std::filesystem::path& guidesRoot) {
         fclose(f);
         mods::log::info("TPTracker check guide queued for the guide reader");
     }
+}
+
+const char* tptracker_stage_label(const char* stage) {
+    if (!s_tried) {
+        load_data();
+    }
+    const auto it = stage == nullptr ? s_labels.end() : s_labels.find(stage);
+    return it == s_labels.end() ? stage : it->second.c_str();
 }
 
 const std::vector<TpCheck>* tptracker_data_checks(const char* stage) {

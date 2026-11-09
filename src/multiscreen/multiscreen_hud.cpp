@@ -849,12 +849,11 @@ void drawContentWindow(f32 wx0, f32 wx1, f32 cy0, f32 cy1) {
     // restore lives here rather than being repeated on each path. Nothing
     // below (context tab, tab strip, chrome) is ever faded.
     s_drawAlpha = 1.0f;
-    // Cinematic draws its context action here, over the page content but
-    // inside the window scissor (no-op in Functional, which uses the left
-    // column). GUIDE self-skips (no context action).
-    drawCinematicContextTab(wx0 + 4.0f, cy0 + 4.0f, wx1 - 4.0f, cy1 - 4.0f);
     s_winClip[2] = 0;
     GXSetScissorRender(0, 0, s_nativeW, s_nativeH);
+    // Cinematic's World / context / transform buttons, in the column left of the window (no-op
+    // in Functional, which has its own left column). Outside the window scissor, so after it.
+    drawCinematicLeftColumn(cy0, cy1);
     // Border drawn AFTER the page, and outside the clip, so the content fade
     // never touches it: the content overlaps the frame by a few pixels, so a
     // frame underneath would be revealed by the fade and appear to animate.
@@ -911,7 +910,7 @@ f32 drawDpadGlyph(dMeter2Draw_c* md, f32 x1, f32 bottomY) {
 // Shared body: draws the plate into an explicit box, centering the portraits
 // within it, and publishes the touch rect. False when the button should not
 // be on screen at all. Both layouts place the box differently.
-bool drawTransformPlate(f32 bx, f32 by, f32 bw, f32 bh) {
+bool drawTransformPlate(f32 bx, f32 by, f32 bw, f32 bh, f32 scale) {
     const bool menuOpen = anyMenuOpen();
     daAlink_c* alink = daAlink_getAlinkActorClass();
     if (menuOpen || alink == NULL || !dComIfGs_isEventBit(dSv_event_flag_c::M_077)) {
@@ -924,16 +923,16 @@ bool drawTransformPlate(f32 bx, f32 by, f32 bw, f32 bh) {
         return false;
     }
     // Portraits keep the source 40x41 aspect.
-    const f32 icon = 24.0f;
-    const f32 iconH = 24.6f;
-    const f32 arrowW = 12.0f;
-    const f32 gap = 3.0f;
+    const f32 icon = 24.0f * scale;
+    const f32 iconH = 24.6f * scale;
+    const f32 arrowW = 12.0f * scale;
+    const f32 gap = 3.0f * scale;
     const f32 contentW = icon * 2.0f + gap * 2.0f + arrowW;
     const f32 cx0 = bx + (bw - contentW) * 0.5f;
     drawTabPlate(bx, by, bw, bh, true);
     const f32 iy = by + (bh - iconH) * 0.5f;
     drawTimg(faceCur, cx0, iy, icon, iconH, 0xFF);
-    drawTextCentered(cx0 + icon + gap + arrowW * 0.5f, by + bh * 0.5f + 5.0f, 14.0f,
+    drawTextCentered(cx0 + icon + gap + arrowW * 0.5f, by + bh * 0.5f + 5.0f * scale, 14.0f * scale,
         TEXT_TAB_ACTIVE, ">");
     drawTimg(faceTgt, cx0 + icon + gap + arrowW + gap, iy, icon, iconH, 0xFF);
     if (!ga::cast(alink)->checkQuickTransformOK()) {
@@ -945,14 +944,6 @@ bool drawTransformPlate(f32 bx, f32 by, f32 bw, f32 bh) {
     s_transformBtnRect[2] = bx + bw;
     s_transformBtnRect[3] = by + bh;
     return true;
-}
-
-f32 drawTransformButton(f32 x1, f32 bottomY) {
-    // Content-derived width: 5px pad each side around the two portraits and
-    // the arrow.
-    constexpr f32 bw = 5.0f * 2.0f + 24.0f * 2.0f + 3.0f * 2.0f + 12.0f;
-    constexpr f32 bh = 34.0f;
-    return drawTransformPlate(x1 - 142.0f, bottomY - bh, bw, bh) ? bh : 0.0f;
 }
 
 f32 drawStatusCorner(f32 x1, f32 bottomY) {

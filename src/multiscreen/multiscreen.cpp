@@ -163,6 +163,7 @@ std::atomic<int> s_leftBoxPage{LEFT_BOX_CONTEXT};
 f32 s_leftBoxRect[4];
 f32 s_canvasW = 0.0f;
 f32 s_bandK = 1.0f;
+f32 s_leftSlots[3][4];
 f32 s_canvasH = 0.0f;
 std::atomic<bool> s_downOnContent{false};
 int s_collectSel = -1;
@@ -1559,42 +1560,46 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
 
     const f32 cy0 = HEARTS_H + 8.0f;
     const f32 cy1 = h - TABS_H - 6.0f;
-    drawContentWindow(12.0f, w - 158.0f * s_bandK, cy0, cy1);
+    // Left column: three buttons stacked, a third of the window's height each.
+    constexpr f32 SLOT_GAP = 6.0f;
+    const f32 colX1 = 6.0f + 78.0f * s_bandK;
+    const f32 slotH = (cy1 - cy0 - SLOT_GAP * 2.0f) / 3.0f;
+    for (int i = 0; i < 3; i++) {
+        s_leftSlots[i][0] = 6.0f;
+        s_leftSlots[i][1] = cy0 + (slotH + SLOT_GAP) * (f32)i;
+        s_leftSlots[i][2] = colX1;
+        s_leftSlots[i][3] = s_leftSlots[i][1] + slotH;
+    }
+    const f32 wx0 = colX1 + 6.0f;
+    drawContentWindow(wx0, w - 158.0f * s_bandK, cy0, cy1);
 
     // Oxygen (drowning) bar, overlaid along the window's top edge while
     // underwater. The main-screen draw is suppressed under dual-screen, so
     // without this Cinematic would have no visible oxygen meter on either
     // screen. Oxygen only: the top bar already carries the compact oil gauge
     // in this layout.
-    drawMeterBar(16.0f, w - 158.0f * s_bandK - 16.0f, cy0 + 11.0f, 14.0f, false);
+    drawMeterBar(wx0 + 4.0f, w - 158.0f * s_bandK - 16.0f, cy0 + 11.0f, 14.0f, false);
 
     // Tab bar below the content window.
     constexpr GXColor COL_SCRIM = {11, 10, 8, 170};
-    fillRect(12.0f, h - TABS_H, w - 158.0f * s_bandK, h, COL_SCRIM);
-    drawTabs(12.0f, w - 158.0f * s_bandK, h);
+    fillRect(wx0, h - TABS_H, w - 158.0f * s_bandK, h, COL_SCRIM);
+    drawTabs(wx0, w - 158.0f * s_bandK, h);
 
     // Equip drop targets on top of everything in the cluster margin.
     drawEquipTargets();
 
-    // Right band, stacked bottom-up: status row, d-pad, transform button.
+    // Right band, stacked bottom-up: status row, d-pad.
     // Each reports the height it used, so anything hidden (FPS off, no
     // battery, transform still locked) collapses and the rest settles
     // downward instead of leaving a hole.
-    constexpr f32 BAND_GAP = 8.0f;
     // Wider gap above the status row: it reads as part of the tab strip.
     constexpr f32 BAND_GAP_STATUS = 23.0f;
-    s_transformBtnRect[0] = 0.0f;
-    s_transformBtnRect[2] = 0.0f;
     f32 bandY = h - 17.0f;
     const f32 statusH = drawStatusCorner(x1, bandY);
     if (statusH > 0.0f) {
         bandY -= statusH + BAND_GAP_STATUS;
     }
-    const f32 dpadH = drawDpadGlyph(md, x1, bandY);
-    if (dpadH > 0.0f) {
-        bandY -= dpadH + BAND_GAP;
-    }
-    drawTransformButton(x1, bandY);
+    drawDpadGlyph(md, x1, bandY);
 }
 
 // Functional: the gameplay HUD is on the main screen, so this becomes a

@@ -41,7 +41,7 @@ FlagKind kind_from(const std::string& s) {
 }  // namespace
 
 bool parse_tptracker_data(std::string_view catalogue, std::string_view positions,
-    TpStageChecks& out) {
+    TpStageChecks& out, std::unordered_map<std::string, std::string>* labels) {
     out.clear();
     const json cat = json::parse(catalogue.begin(), catalogue.end(), nullptr, false);
     const json pos = json::parse(positions.begin(), positions.end(), nullptr, false);
@@ -49,6 +49,16 @@ bool parse_tptracker_data(std::string_view catalogue, std::string_view positions
         !cat["checks"].is_array())
     {
         return false;
+    }
+    if (labels != nullptr) {
+        labels->clear();
+        if (cat.contains("stage_labels") && cat["stage_labels"].is_object()) {
+            for (const auto& [stage, label] : cat["stage_labels"].items()) {
+                if (label.is_string()) {
+                    (*labels)[stage] = label.get<std::string>();
+                }
+            }
+        }
     }
     for (const json& c : cat["checks"]) {
         if (!c.is_object() || !c.contains("name") || !c["name"].is_string()) {

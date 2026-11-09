@@ -316,6 +316,9 @@ extern char s_equipMsg[64];
 extern f32 s_canvasW;
 // Cinematic right band scale: the item cluster grows with a wide window (1 = design size).
 extern f32 s_bandK;
+// Wii U layout: the three stacked buttons left of the content window (World / Area, the context
+// tab such as Warp, and the transform button), each a third of its height. {x0, y0, x1, y1}.
+extern f32 s_leftSlots[3][4];
 extern f32 s_canvasH;
 
 // ITEMS page geometry, written by the page draw, read by touch hit tests.
@@ -527,7 +530,7 @@ void drawContextTab(f32 x0, f32 y0, f32 x1, f32 y1);
 // Cinematic-only: draws the context tab (and floor overlay) as an in-window
 // button. No-op in Functional. Called after the page content, within the
 // content-window scissor.
-void drawCinematicContextTab(f32 x0, f32 y0, f32 x1, f32 y1);
+void drawCinematicLeftColumn(f32 winY0, f32 winY1);
 
 // Functional bottom-left zone: a page carousel, swiped horizontally. The
 // context page (dungeon items, or the Vessel of Light during a tears quest)
@@ -599,8 +602,7 @@ void drawVesselOfLight(dMeter2Draw_c* md, f32 x1, f32 h);
 void drawWindowOrnaments(f32 x0, f32 y0, f32 x1, f32 y1);
 void drawContentWindow(f32 wx0, f32 wx1, f32 cy0, f32 cy1);
 f32 drawDpadGlyph(dMeter2Draw_c* md, f32 x1, f32 bottomY);
-bool drawTransformPlate(f32 bx, f32 by, f32 bw, f32 bh);
-f32 drawTransformButton(f32 x1, f32 bottomY);
+bool drawTransformPlate(f32 bx, f32 by, f32 bw, f32 bh, f32 scale = 1.0f);
 // Cinematic bottom-right row: [FPS] [battery glyph] [pct]. Returns the height
 // the d-pad column has to clear — only the FPS text shares that column, so a
 // battery alone reserves nothing.

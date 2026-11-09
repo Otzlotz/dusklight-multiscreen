@@ -235,10 +235,13 @@ world map, randomizer checks, pinch input) are Otzlotz's, written with Claude.
 
 ## Second-screen view options
 
-- **World map**: tap a region to zoom into it and see its randomizer checks (needs TPTracker's
-  data); tap another region to switch, tap the selected one or empty space to go back. The name
-  plate shows collected/total. Checks of stages that are not loaded sit at their raw stage
-  position, so they can be slightly off.
+- **World map**: tap a region to zoom into it; each loading zone in it (Hyrule Field, Temple of
+  Time, ...) shows its collected/total randomizer checks (needs TPTracker's data). Tap another
+  region to switch, tap the selected one or empty space to go back. The name plate shows the
+  region's tally. Checks of stages that are not loaded are placed by their raw stage position, so
+  a zone's label can sit slightly off.
+- **Wii U layout**: World / Area, the context button (Warp, Floor, ...) and the transform button
+  are stacked in a column left of the window, a third of its height each.
 - Zoom (pinch, wheel) keeps the point under your fingers or cursor fixed.
 - **TPTracker check guide**: with TPTracker installed, its bundled collection guide (how to reach
   every check, adapted from Gleed's Tracker, MIT) is queued for the walkthrough reader as

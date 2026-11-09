@@ -252,6 +252,10 @@ void strokeArrow(f32 cx, f32 cy, f32 size, f32 angleDeg, f32 thickness, GXColor 
 // Reset-view button, bottom right inside the map window. Shared by both map
 // modes, which also share the tap rect it publishes.
 // Controls on the map grow with the Cinematic band (s_bandK, wide windows); Functional keeps 1.
+// Set by the field map for the Wii U layout, which draws the World / Area switch in its left
+// column (drawCinematicLeftColumn) instead of over the map.
+bool s_worldToggleWanted = false;
+
 f32 mapUiK() {
     return dusk::dualscreen::mainHudRestored() ? 1.0f : s_bandK;
 }
@@ -1557,14 +1561,40 @@ void drawMapNamePlate(f32 x0, f32 y0) {
     drawText(x0 + pad, y0 + ph * 0.5f + 4.5f, ts, TEXT_MAIN, "%s", name);
 }
 
-// Cinematic has no left column, so the context action lives as an in-window
-// button: top-right on the map (with a drop-down floor list), bottom-right
-// on items/collect. Functional draws it in the left column instead, so this
-// is a no-op there.
-void drawCinematicContextTab(f32 /*x0*/, f32 y0, f32 x1, f32 y1) {
+// Wii U (Cinematic) has no left column like Functional's, so its three buttons form one: World /
+// Area on top, the context action (Warp, Floor, Info, Back ...) in the middle, the transform
+// button below, each a third of the window's height (s_leftSlots). Functional draws these in its
+// own left column instead, so this is a no-op there.
+void drawCinematicLeftColumn(f32 y0, f32 y1) {
     if (dusk::dualscreen::mainHudRestored()) {
         return;
     }
+    // World / Area: only on the field map (drawWorldToggle says so).
+    const f32* ws = s_leftSlots[0];
+    if (s_worldToggleWanted) {
+        s_worldToggleWanted = false;
+        const f32 w = ws[2] - ws[0];
+        const f32 h = ws[3] - ws[1];
+        const f32 k = mapUiK();
+        drawTabPlate(ws[0], ws[1], w, h, s_mapWorldView);
+        drawTextFittedCentered((ws[0] + ws[2]) * 0.5f, (ws[1] + ws[3]) * 0.5f + 5.0f * k,
+            13.0f * k, 8.0f, w - 8.0f, s_mapWorldView ? TEXT_TAB_ACTIVE : TEXT_DIM,
+            txt(s_mapWorldView ? STR_MAP_AREA : STR_MAP_WORLD));
+        s_mapWorldToggleRect[0] = ws[0];
+        s_mapWorldToggleRect[1] = ws[1];
+        s_mapWorldToggleRect[2] = ws[2];
+        s_mapWorldToggleRect[3] = ws[3];
+    } else {
+        s_mapWorldToggleRect[2] = s_mapWorldToggleRect[0];
+    }
+
+    // Transform (when Wolf Link is unlocked).
+    const f32* ts = s_leftSlots[2];
+    s_transformBtnRect[2] = s_transformBtnRect[0];
+    const f32 tScale = std::max(1.0f, std::min((ts[2] - ts[0]) / 80.0f, (ts[3] - ts[1]) / 34.0f));
+    drawTransformPlate(ts[0], ts[1], ts[2] - ts[0], ts[3] - ts[1], tScale);
+
+    // Context tab. Drawn last: the dungeon floor list drops down over the buttons below it.
     bool clickable = false;
     const int action = contextTabAction(&clickable);
     // The ITEMS reader keeps its own in-window Back button, so its CTX_BACK
@@ -1577,16 +1607,12 @@ void drawCinematicContextTab(f32 /*x0*/, f32 y0, f32 x1, f32 y1) {
         s_ctxTabRect[2] = 0.0f;
         return;
     }
-    const f32 tw = 70.0f * mapUiK();
-    const f32 th = 28.0f * mapUiK();
-    const bool onMap = s_page.load() == PAGE_MAP;
-    const f32 tx = x1 - 4.0f - tw - (onMap ? mapStripW() : 0.0f);
-    const f32 ty = onMap ? y0 + 4.0f : y1 - 4.0f - th;
-    drawContextTab(tx, ty, tx + tw, ty + th);
-    if (onMap && s_dmapAvailable && s_dmapFloorPickOpen) {
+    const f32* cs = s_leftSlots[1];
+    drawContextTab(cs[0], cs[1], cs[2], cs[3]);
+    if (s_page.load() == PAGE_MAP && s_dmapAvailable && s_dmapFloorPickOpen) {
         // Clamped to the window's vertical span because the plate strips
         // ignore the enclosing scissor.
-        drawFloorOverlay(tx, ty, tx + tw, ty + th, y0, y1);
+        drawFloorOverlay(cs[0], cs[1], cs[2], cs[3], y0, y1);
     }
 }
 
@@ -1752,21 +1778,23 @@ bool playerWorldPos(f32* o_x, f32* o_z) {
     return false;
 }
 
-// Randomizer checks on the world map: every TPTracker check of a stage the pause map places in
-// the region, at its stage position moved by the stage's offset into the region (the same step
-// playerWorldPos takes for the player). The room offset the minimap applies is only known for
-// the rooms that are loaded, so other stages' checks sit at their raw position: close, not exact.
-struct WorldCheck {
-    f32 x;
-    f32 z;
-    dsc::tracker::MarkerState state;
+// Randomizer checks on the world map, counted per loading zone: every TPTracker check of a stage
+// the pause map places in the region, grouped by TPTracker's area name for the stage. A zone sits
+// at the middle of its checks, each moved from stage position into the region the way
+// playerWorldPos does for the player. The room offset the minimap applies is only known for the
+// rooms that are loaded, so other stages' checks use their raw position: close, not exact.
+struct WorldZone {
+    char label[48];
+    f32 sumX;
+    f32 sumZ;
+    int done;
+    int total;
 };
 
-// Fills `out` with the checks of region `regionNo` (1-based, as in the stage table) and counts
-// the collected ones. Empty when TPTracker's data is not installed or the option is off.
-void buildWorldChecks(int regionNo, std::vector<WorldCheck>& out, int* o_done) {
-    out.clear();
-    *o_done = 0;
+// Fills `zones` for region `regionNo` (1-based, as in the stage table). Empty when TPTracker's
+// data is not installed or the option is off.
+void buildWorldZones(int regionNo, std::vector<WorldZone>& zones) {
+    zones.clear();
     dMenu_Fmap_field_data_c* dat = fieldMapDat();
     if (dat == NULL || !dsc::tracker::enabled()) {
         return;
@@ -1789,8 +1817,22 @@ void buildWorldChecks(int regionNo, std::vector<WorldCheck>& out, int* o_done) {
         }
         const std::vector<dsc::tracker::TpCheck>* checks =
             dsc::tracker::tptracker_data_checks(e.mName);
-        if (checks == NULL) {
+        if (checks == NULL || checks->empty()) {
             continue;
+        }
+        const char* label = dsc::tracker::tptracker_stage_label(e.mName);
+        WorldZone* zone = NULL;
+        for (WorldZone& z : zones) {
+            if (strcmp(z.label, label) == 0) {
+                zone = &z;
+            }
+        }
+        if (zone == NULL) {
+            zones.push_back({});
+            zone = &zones.back();
+            snprintf(zone->label, sizeof(zone->label), "%s", label);
+            zone->sumX = zone->sumZ = 0.0f;
+            zone->done = zone->total = 0;
         }
         const bool loaded = here != NULL && strcmp(here, e.mName) == 0;
         for (const dsc::tracker::TpCheck& c : *checks) {
@@ -1801,21 +1843,20 @@ void buildWorldChecks(int regionNo, std::vector<WorldCheck>& out, int* o_done) {
             if (loaded) {
                 dMapInfo_n::correctionOriginPos((s8)c.room, &p);
             }
-            WorldCheck w;
-            w.x = p.x + region->originX + (f32)e.mOffsetX;
-            w.z = p.z + region->originZ + (f32)e.mOffsetZ;
-            w.state = dsc::tracker::MarkerState::Accessible;
-            if (!dsc::tracker::ap_check_state(c.name.c_str(), w.state)) {
+            zone->sumX += p.x + region->originX + (f32)e.mOffsetX;
+            zone->sumZ += p.z + region->originZ + (f32)e.mOffsetZ;
+            zone->total++;
+            dsc::tracker::MarkerState state = dsc::tracker::MarkerState::Accessible;
+            if (!dsc::tracker::ap_check_state(c.name.c_str(), state)) {
                 // Stage item bits are only readable for the stage being played.
                 const bool readable = c.kind != dsc::tracker::FlagKind::Item || loaded;
                 if (readable && tpCheckCollected(c)) {
-                    w.state = dsc::tracker::MarkerState::Done;
+                    state = dsc::tracker::MarkerState::Done;
                 }
             }
-            if (w.state == dsc::tracker::MarkerState::Done) {
-                (*o_done)++;
+            if (state == dsc::tracker::MarkerState::Done) {
+                zone->done++;
             }
-            out.push_back(w);
         }
     }
 }
@@ -2008,28 +2049,35 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         fillRect(l, t + h - kLine, l + w, t + h, kFrame);
         fillRect(l, t, l + kLine, t + h, kFrame);
         fillRect(l + w - kLine, t, l + w, t + h, kFrame);
-        // The region's checks, over the zoomed-in picture; the plate carries the tally.
-        static std::vector<WorldCheck> s_worldChecks;
+        // The region's loading zones with their check counts, over the zoomed-in picture; the
+        // plate carries the region's tally.
+        static std::vector<WorldZone> s_worldZones;
+        buildWorldZones(s_worldRegions[s_worldSel].index + 1, s_worldZones);
         int done = 0;
-        buildWorldChecks(s_worldRegions[s_worldSel].index + 1, s_worldChecks, &done);
-        for (int rank = 0; rank <= 3; rank++) {
-            for (const WorldCheck& m : s_worldChecks) {
-                if (dsc::tracker::marker_draw_rank(m.state) != rank) {
-                    continue;
-                }
-                const f32 sx = cx + (m.x - wcx) * sign * pxPerCm;
-                const f32 sy = cy + (m.z - wcz) * pxPerCm;
-                if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) {
-                    drawCheckMarker(sx, sy, m.state);
-                }
+        int total = 0;
+        for (const WorldZone& z : s_worldZones) {
+            done += z.done;
+            total += z.total;
+            const f32 sx = cx + (z.sumX / (f32)z.total - wcx) * sign * pxPerCm;
+            const f32 sy = cy + (z.sumZ / (f32)z.total - wcz) * pxPerCm;
+            if (sx < x0 || sx > x1 || sy < y0 || sy > y1) {
+                continue;
             }
+            char line[72];
+            snprintf(line, sizeof(line), "%s  %d/%d", z.label, z.done, z.total);
+            constexpr f32 kW = 150.0f;
+            constexpr f32 kH = 18.0f;
+            constexpr GXColor kBack = {11, 10, 8, 200};
+            fillRect(sx - kW * 0.5f, sy - kH * 0.5f, sx + kW * 0.5f, sy + kH * 0.5f, kBack);
+            drawTextFittedCentered(sx, sy + 5.0f, 12.0f, 7.0f, kW - 8.0f,
+                z.done == z.total ? TEXT_DIM : TEXT_TAB_ACTIVE, line);
         }
         char label[96];
         const char* name = s_worldRegions[s_worldSel].name;
-        if (s_worldChecks.empty()) {
+        if (total == 0) {
             snprintf(label, sizeof(label), "%s", name);
         } else {
-            snprintf(label, sizeof(label), "%s  %d/%d", name, done, (int)s_worldChecks.size());
+            snprintf(label, sizeof(label), "%s  %d/%d", name, done, total);
         }
         name = label;
         if (name[0] != 0) {
@@ -2061,16 +2109,17 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
 
 // The "Area | World" switch, top-right of the map window (the name plate owns the top-left).
 void drawWorldToggle(f32 x1, f32 y0) {
-    const f32 k = mapUiK();
-    const f32 W = 64.0f * k;
-    const f32 H = 24.0f * k;
-    // The Wii U layout floats the context tab (Warp) at the map's top-right
-    // (drawCinematicContextTab: 70 wide, same inset), so the switch sits left of it.
-    const f32 ctxW = dusk::dualscreen::mainHudRestored() ? 0.0f : (70.0f + 4.0f) * k;
-    const f32 bx = x1 - mapStripW() - 4.0f * k - ctxW - W;
+    // Wii U: it is one of the left column's buttons, drawn there (drawCinematicLeftColumn).
+    if (!dusk::dualscreen::mainHudRestored()) {
+        s_worldToggleWanted = true;
+        return;
+    }
+    const f32 W = 64.0f;
+    const f32 H = 24.0f;
+    const f32 bx = x1 - mapStripW() - 4.0f - W;
     const f32 by = y0 + 4.0f;
     drawTabPlate(bx, by, W, H, s_mapWorldView);
-    drawTextFittedCentered(bx + W * 0.5f, by + 17.0f * k, 12.0f * k, 8.0f, W - 6.0f,
+    drawTextFittedCentered(bx + W * 0.5f, by + 17.0f, 12.0f, 8.0f, W - 6.0f,
         s_mapWorldView ? TEXT_TAB_ACTIVE : TEXT_DIM,
         txt(s_mapWorldView ? STR_MAP_AREA : STR_MAP_WORLD));
     s_mapWorldToggleRect[0] = bx;
