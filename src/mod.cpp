@@ -2,6 +2,7 @@
 #include "hooks.hpp"
 #include "slots.hpp"
 #include "present.hpp"
+#include "tracker/tracker_client.hpp"
 #ifdef __ANDROID__
 #include "jni_bridge.hpp"
 #else
@@ -25,6 +26,7 @@
 #include "mods/svc/log.hpp"
 #include "mods/svc/ui.h"
 #include "mods/svc/window.h"
+#include "mods/svc/net.h"
 
 #include "d/d_com_inf_game.h"
 #include "d/d_meter2_info.h"
@@ -42,6 +44,8 @@ IMPORT_SERVICE(GfxService, svc_gfx);
 IMPORT_SERVICE(ConfigService, svc_config);
 IMPORT_SERVICE(UiService, svc_ui);
 IMPORT_SERVICE(WindowService, svc_window);
+// Optional: only the randomizer tracker integration talks to the network (src/tracker).
+IMPORT_OPTIONAL_SERVICE(NetService, svc_net);
 
 // ---- shims the ported companion code links against ----
 
@@ -215,6 +219,7 @@ MOD_EXPORT ModResult mod_update(ModError*) {
     dsc::desktop::update();
 #endif
     dsc::present::update();
+    dsc::tracker::update();
     pump_input();
     run_companion_frame();
     return MOD_OK;
@@ -231,6 +236,7 @@ MOD_EXPORT ModResult mod_shutdown(ModError*) {
     }
     dsc::slots::shutdown();
     dsc::hooks::shutdown();
+    dsc::tracker::shutdown();
     // Drop the swapchain before the Presentation goes away (see ack_surface_change).
     dsc::present::shutdown();
     dusk::dualscreen::shutdown();

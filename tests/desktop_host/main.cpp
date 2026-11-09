@@ -22,6 +22,8 @@
 //                true/false for toggles), e.g. --set 60:window_borderless=true
 //     --control  poll FILE every frame for appended commands: "set NAME=VALUE" (as --set,
 //                applied immediately) or "quit" (clean shutdown). Used by selftest.py.
+//     --tracker-port N  where the randomizer tracker client looks (src/tracker); prints
+//                "[tracker] available <stages> stages, <checks> in D_MN05" once it has the places
 //
 // Output lines the self-test parses: "[touch] <action> <u> <v>", "[wheel] <u> <v> <notches>",
 // "[surface] <w>x<h>", "[display] <0|1>", "[frame] <n>", and "[result] errors=<n>".
@@ -31,6 +33,7 @@
 #include "canvas_layout.hpp"
 #include "desktop_window.hpp"
 #include "present.hpp"
+#include "tracker/tracker_client.hpp"
 
 #include "mods/service.hpp"
 #include "mods/svc/config.h"
@@ -243,6 +246,7 @@ int main(int argc, char** argv) {
     int maxFrames = 0;
     std::string configFile;
     std::string controlFile;
+    int trackerPort = 0;
     std::vector<ScheduledSet> sets;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -250,6 +254,8 @@ int main(int argc, char** argv) {
             maxFrames = std::atoi(argv[++i]);
         } else if (arg == "--config" && i + 1 < argc) {
             configFile = argv[++i];
+        } else if (arg == "--tracker-port" && i + 1 < argc) {
+            trackerPort = std::atoi(argv[++i]);
         } else if (arg == "--control" && i + 1 < argc) {
             controlFile = argv[++i];
         } else if (arg == "--set" && i + 1 < argc) {
@@ -298,6 +304,11 @@ int main(int argc, char** argv) {
         ++g_hostErrors;
     }
 
+    if (trackerPort > 0) {
+        dsc::tracker::set_port(trackerPort);
+    }
+    bool trackerReported = false;
+
     Canvas canvas;
     size_t controlLines = 0;
     for (int frame = 0; maxFrames == 0 || frame < maxFrames; ++frame) {
@@ -313,6 +324,13 @@ int main(int argc, char** argv) {
         // mod_update, in mod.cpp's order
         dsc::desktop::update();
         dsc::present::update();
+        dsc::tracker::update();
+        if (!trackerReported && dsc::tracker::available()) {
+            trackerReported = true;
+            const auto* dungeon = dsc::tracker::places_for("D_MN05");
+            std::printf("[tracker] available, %zu checks in D_MN05\n",
+                dungeon != nullptr ? dungeon->size() : static_cast<size_t>(0));
+        }
         pump_input(canvas);
 
         // The companion's frame (dualscreen.cpp endHudCapture): draw, then hand to present.
@@ -332,6 +350,7 @@ int main(int argc, char** argv) {
     }
 
     // mod_shutdown, in mod.cpp's order
+    dsc::tracker::shutdown();
     dsc::present::shutdown();
     dsc::desktop::shutdown();
     host::shutdown_services();

@@ -13,6 +13,8 @@ way a person sitting at the second monitor would:
   7. toggling borderless recreates the window, which keeps drawing
   8. switching the window off and on in the config, and closing it, work and are reported
   9. the host saw no WebGPU errors and the mod left no window or present target behind
+ 10. the randomizer tracker client fetches /check-places from a fake Item Tracker, waits while
+     it is still reading, and keeps quiet when no tracker is running
 
 Needs: Xvfb, xdotool, ImageMagick (import), the Vulkan lavapipe ICD (mesa-vulkan-drivers).
 
@@ -20,6 +22,8 @@ Usage: selftest.py path/to/desktop_host [--keep] [--screenshots DIR]
 """
 
 import argparse
+import http.server
+import threading
 import ctypes
 import ctypes.util
 import os
@@ -71,14 +75,14 @@ class Display:
 class Host:
     """One run of desktop_host, steered through its control file."""
 
-    def __init__(self, exe, display, workdir, config):
+    def __init__(self, exe, display, workdir, config, extra=()):
         self.display = display
         self.control = os.path.join(workdir, "control.txt")
         open(self.control, "w").close()
         self.log_path = os.path.join(workdir, f"host-{time.time_ns()}.log")
         self.log_file = open(self.log_path, "w")
         self.proc = subprocess.Popen(
-            [exe, "--config", config, "--control", self.control],
+            [exe, "--config", config, "--control", self.control, *extra],
             stdout=self.log_file, stderr=subprocess.STDOUT, env=display.env())
 
     def log(self):
@@ -109,6 +113,48 @@ class Host:
             code = None
         self.log_file.close()
         return code
+
+
+class FakeTracker:
+    """Stands in for the Dusklight Item Tracker mod's HTTP server (its docs/protocol.md): the first
+    /check-places answer says it is still reading the game files, later ones carry the places."""
+
+    def __init__(self):
+        self.requests = []
+        fake = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                fake.requests.append((self.path, self.headers.get("Host")))
+                if self.path != "/check-places":
+                    self.send_error(404)
+                    return
+                if len(fake.requests) == 1:
+                    body = b'{"done":false,"read":10,"total":300}'
+                else:
+                    body = (b'{"done":true,"read":300,"total":300,"stages":{"D_MN05":['
+                            b'{"key":"chest:D_MN05:3","room":2,"x":-1200,"y":0,"z":340,"floor":0},'
+                            b'{"key":"freestanding:D_MN05:129","room":4,"x":10,"y":0,"z":20,'
+                            b'"floor":0}],"F_SP103":[{"key":"poe:F_SP103:7","room":0,"x":1,'
+                            b'"y":2,"z":3,"floor":0}]}}')
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
 
 
 def xdotool(display, *args):
@@ -416,7 +462,31 @@ def run(exe, workdir, shots_dir):
         if win:
             check_canvas(shot("09-second-run.png"), win, "second run")
         code = host.quit()
-        check(code == 0 and "[result] errors=0" in host.log(), f"clean shutdown (exit {code})")
+        log = host.log()
+        check(code == 0 and "[result] errors=0" in log, f"clean shutdown (exit {code})")
+        check("[tracker] available" not in log,
+              "without an Item Tracker running, no checks are claimed")
+
+        # ---------------- run 3: randomizer tracker ----------------
+        print("run 3: randomizer tracker integration")
+        fake = FakeTracker()
+        try:
+            host = Host(exe, display, workdir, config, ("--tracker-port", str(fake.port)))
+            got = host.wait_log(r"\[tracker\] available, (\d+) checks in D_MN05", timeout=20)
+            check(got is not None and got.group(1) == "2",
+                  f"places fetched from the tracker: {got.group(1) if got else None} checks in D_MN05")
+            check(len(fake.requests) >= 2,
+                  f"kept asking while the tracker was still reading ({len(fake.requests)} requests)")
+            check(all(path == "/check-places" and hostname == "127.0.0.1"
+                      for path, hostname in fake.requests),
+                  "requests carry the loopback Host header the tracker requires")
+            asked = len(fake.requests)
+            time.sleep(4.0)
+            check(len(fake.requests) == asked, "no more requests once the places are in")
+            code = host.quit()
+            check(code == 0 and "[result] errors=0" in host.log(), f"clean shutdown (exit {code})")
+        finally:
+            fake.close()
     finally:
         display.close()
 

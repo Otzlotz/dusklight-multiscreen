@@ -53,6 +53,15 @@ if (NOT TARGET fmt::fmt-header-only)
     FetchContent_MakeAvailable(fmt)
 endif ()
 
+# nlohmann/json for the tracker protocol (the mod gets it from its own CMakeLists).
+if (NOT TARGET nlohmann_json::nlohmann_json)
+    FetchContent_Declare(nlohmann_json
+            GIT_REPOSITORY https://github.com/nlohmann/json.git
+            GIT_TAG v3.12.0
+            GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(nlohmann_json)
+endif ()
+
 add_executable(desktop_host
         main.cpp
         host_services.cpp
@@ -60,6 +69,8 @@ add_executable(desktop_host
         ${_root}/src/desktop_window.cpp
         ${_root}/src/desktop_mouse.cpp
         ${_root}/src/present.cpp
+        ${_root}/src/tracker/tracker_client.cpp
+        ${_root}/src/tracker/tracker_protocol.cpp
 )
 target_include_directories(desktop_host PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -68,4 +79,5 @@ target_include_directories(desktop_host PRIVATE
         "${DUSK_DIR}/sdk/include")
 # What add_mod(... FEATURES fmt webgpu) defines for a mod.
 target_compile_definitions(desktop_host PRIVATE DUSK_MOD_FEATURE_FMT=1 DUSK_MOD_FEATURE_WEBGPU=1)
-target_link_libraries(desktop_host PRIVATE SDL3::SDL3 dawn::webgpu_dawn fmt::fmt-header-only)
+target_link_libraries(desktop_host PRIVATE SDL3::SDL3 dawn::webgpu_dawn fmt::fmt-header-only
+        nlohmann_json::nlohmann_json)

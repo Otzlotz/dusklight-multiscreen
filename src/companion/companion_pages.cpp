@@ -3,6 +3,7 @@
 
 #include "dusk/companion.h"
 #include "dusk/companion_internal.h"
+#include "../tracker/tracker_client.hpp"
 #include "dusk/companion_strings.h"
 #include "dusk/achievements.h"
 #include "dusk/dualscreen.h"
@@ -445,6 +446,80 @@ void dmapFloorFadeOverlay(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor)
 
 // Floor icons and the player arrow, drawn over the rendered floor in the
 // same affine the render used.
+// ---- Randomizer checks (Dusklight Item Tracker) --------------------------------------------
+//
+// With the "Dusklight Item Tracker" mod running, every randomizer check of the current stage is
+// marked on the map: gold while open, grey once collected. Where the checks are comes from the
+// tracker (src/tracker, over loopback HTTP); whether one is collected is read here from the save,
+// with the same flags the tracker uses: a chest's box bit, a lying item's item bit, a poe's
+// switch. Positions are in the maps' own coordinates. Not yet checked against the real game.
+
+bool trackerCheckCollected(const dsc::tracker::CheckPlace& place,
+    const dsc::tracker::CheckRef& ref) {
+    switch (ref.kind) {
+    case dsc::tracker::CheckKind::Chest:
+        return dComIfGs_isTbox(ref.number) != 0;
+    case dsc::tracker::CheckKind::Freestanding:
+        return dComIfGs_isItem(ref.number, -1);
+    case dsc::tracker::CheckKind::Poe:
+        return place.room >= 0 && dComIfGs_isSwitch(ref.number, place.room) != 0;
+    default:
+        return false;  // a check the save cannot tell us about: shown as open
+    }
+}
+
+// A small diamond drawn as geometry (stacked rects), so it stays crisp at any zoom.
+void drawCheckMarker(f32 x, f32 y, bool collected) {
+    constexpr GXColor kOutline = {24, 22, 18, 235};
+    constexpr GXColor kOpen = {240, 200, 90, 255};
+    constexpr GXColor kDone = {130, 126, 116, 200};
+    const f32 r = collected ? 4.0f : 6.0f;
+    for (int pass = 0; pass < 2; pass++) {
+        const f32 rr = pass == 0 ? r + 1.5f : r;
+        const GXColor col = pass == 0 ? kOutline : (collected ? kDone : kOpen);
+        constexpr int kSteps = 4;
+        for (int i = 0; i < kSteps; i++) {
+            const f32 half = rr * (f32)(kSteps - i) / (f32)kSteps;  // widest in the middle
+            const f32 dy0 = rr * (f32)i / (f32)kSteps;
+            const f32 dy1 = rr * (f32)(i + 1) / (f32)kSteps;
+            fillRect(x - half, y - dy1, x + half, y - dy0, col);
+            fillRect(x - half, y + dy0, x + half, y + dy1, col);
+        }
+    }
+}
+
+// Draws the current stage's checks through `project` (map coordinates -> screen; false when off
+// the drawn map). floor: only checks on this floor; INT32_MIN for any floor.
+template <typename Project>
+void drawTrackerChecks(Project project, int floor) {
+    if (!dsc::tracker::available()) {
+        return;
+    }
+    const std::vector<dsc::tracker::CheckPlace>* places =
+        dsc::tracker::places_for(dComIfGp_getStartStageName());
+    if (places == NULL) {
+        return;
+    }
+    // Collected first, so open checks are drawn on top where they overlap.
+    for (int pass = 0; pass < 2; pass++) {
+        for (const dsc::tracker::CheckPlace& place : *places) {
+            if (floor != INT32_MIN && place.floor != floor) {
+                continue;
+            }
+            const dsc::tracker::CheckRef ref = dsc::tracker::parse_check_key(place.key);
+            const bool collected = trackerCheckCollected(place, ref);
+            if ((pass == 0) != collected) {
+                continue;
+            }
+            f32 sx = 0.0f;
+            f32 sy = 0.0f;
+            if (project(place.x, place.z, &sx, &sy)) {
+                drawCheckMarker(sx, sy, collected);
+            }
+        }
+    }
+}
+
 void dmapDrawOverlays(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor) {
     const f32 pxPerTexel = drawW / (f32)DMAP_TEX_SIZE;
     const f32 mapCx = bx + drawW * 0.5f;
@@ -479,6 +554,14 @@ void dmapDrawOverlays(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor) {
                 drawTimg(it, ix - sz * 0.5f, iy - sz * 0.5f, sz, sz, 0xFF);
             }
         }
+        // Randomizer checks on the floor being shown (under the player arrow).
+        drawTrackerChecks(
+            [&](f32 x, f32 z, f32* o_x, f32* o_y) {
+                *o_x = mapCx + (x - s_dmapViewCx) * mapXSign() / s_dmapCmPerTexel * pxPerTexel;
+                *o_y = mapCy + (z - s_dmapViewCz) / s_dmapCmPerTexel * pxPerTexel;
+                return onMap(*o_x, *o_y);
+            },
+            s_dmapViewFloor);
         // Realtime player arrow (the render itself carries no cursor — the
         // pause map draws it as an overlay too).
         //
@@ -1176,6 +1259,26 @@ void drawMiniMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     s_mapPic->setAlpha(mulDrawAlpha(0xFF));
     s_mapPic->draw(x0 + (availW - drawW) * 0.5f,
         y0 + (availH - drawH) * 0.5f, drawW, drawH, false, false, false);
+    // Randomizer checks: the texture spans getTexSize / getTexelPerCm x the render scale around
+    // the render centre (the map's centre plus the view offset, see miniMapApplyPan).
+    {
+        const f32 worldW =
+            (f32)ga::cast(map)->getTexSizeX() / map->getTexelPerCm() * s_mapRenderScale;
+        const f32 worldH = (f32)map->getTexSizeY() / map->getTexelPerCm() * s_mapRenderScale;
+        const f32 centreX = map->mCenterX + s_mapViewOffX;
+        const f32 centreZ = map->mCenterZ + s_mapViewOffZ;
+        const f32 midX = x0 + availW * 0.5f;
+        const f32 midY = y0 + availH * 0.5f;
+        if (worldW > 0.0f && worldH > 0.0f) {
+            drawTrackerChecks(
+                [&](f32 x, f32 z, f32* o_x, f32* o_y) {
+                    *o_x = midX + (x - centreX) * mapXSign() * drawW / worldW;
+                    *o_y = midY + (z - centreZ) * drawH / worldH;
+                    return *o_x >= x0 && *o_x <= x0 + availW && *o_y >= y0 && *o_y <= y0 + availH;
+                },
+                INT32_MIN);
+        }
+    }
     applyWinClip();
     dComIfGp_getCurrentGrafPort()->setup2D();
 

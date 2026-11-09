@@ -58,3 +58,16 @@ add_executable(guide_progress_tests guide_progress_test.cpp)
 target_include_directories(guide_progress_tests PRIVATE ../src)
 target_link_libraries(guide_progress_tests PRIVATE GTest::gtest_main)
 gtest_discover_tests(guide_progress_tests)
+
+# Protocol with the Dusklight Item Tracker mod: HTTP parsing, /check-places, check keys.
+if (NOT TARGET nlohmann_json::nlohmann_json)
+    FetchContent_Declare(nlohmann_json
+            GIT_REPOSITORY https://github.com/nlohmann/json.git
+            GIT_TAG v3.12.0
+            GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(nlohmann_json)
+endif ()
+add_executable(tracker_protocol_tests tracker_protocol_test.cpp ../src/tracker/tracker_protocol.cpp)
+target_include_directories(tracker_protocol_tests PRIVATE ../src)
+target_link_libraries(tracker_protocol_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
+gtest_discover_tests(tracker_protocol_tests)

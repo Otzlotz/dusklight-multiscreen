@@ -5,8 +5,17 @@
 #include "mods/svc/gfx.h"
 #include "mods/svc/hook.h"
 #include "mods/svc/log.h"
+#include "mods/svc/net.h"
 #include "mods/svc/ui.h"
 #include "mods/svc/window.h"
+
+#include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include <cstdio>
 #include <cstring>
@@ -26,6 +35,7 @@ const WindowService* svc_window = nullptr;
 const GfxService* svc_gfx = nullptr;
 const UiService* svc_ui = nullptr;
 const HookService* svc_hook = nullptr;
+const NetService* svc_net = nullptr;
 
 // The host's own errors (validation errors, failed presents) are counted here; the self-test
 // requires zero.
@@ -232,6 +242,140 @@ ModResult hook_resolve(ModContext*, const char* symbol, void** out, HookSymbolFl
         return MOD_UNAVAILABLE;
     }
     *out = it->second;
+    return MOD_OK;
+}
+
+// ---------------------------------------------------------------------------------------------
+// NetService (TCP client streams only): what the randomizer tracker client uses. Non-blocking
+// POSIX sockets, one event per poll_event, event data valid until the next poll, as in the SDK.
+// ---------------------------------------------------------------------------------------------
+
+struct NetConn {
+    int fd = -1;
+    bool connecting = true;
+    void* userData = nullptr;
+    std::string out;
+};
+
+std::map<NetHandle, NetConn> s_conns;
+NetHandle s_nextConn = 1;
+std::string s_netData;  // the last STREAM_DATA's bytes
+
+void net_flush(NetConn& c) {
+    while (!c.out.empty()) {
+        const ssize_t n = ::send(c.fd, c.out.data(), c.out.size(), MSG_NOSIGNAL);
+        if (n <= 0) {
+            return;  // EAGAIN or an error; poll_event notices a dead socket
+        }
+        c.out.erase(0, static_cast<size_t>(n));
+    }
+}
+
+ModResult net_connect(ModContext*, const NetConnectDesc* desc, NetHandle* out) {
+    if (desc == nullptr || desc->endpoint == nullptr || out == nullptr) {
+        return MOD_INVALID_ARGUMENT;
+    }
+    const std::string ep = desc->endpoint;
+    const auto colon = ep.rfind(':');
+    if (colon == std::string::npos) {
+        return MOD_INVALID_ARGUMENT;
+    }
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(std::atoi(ep.c_str() + colon + 1)));
+    if (inet_pton(AF_INET, ep.substr(0, colon).c_str(), &addr.sin_addr) != 1) {
+        return MOD_INVALID_ARGUMENT;  // this host resolves no names; the client uses a literal
+    }
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+        return MOD_ERROR;
+    }
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+    ::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));  // EINPROGRESS expected
+    const NetHandle h = s_nextConn++;
+    s_conns[h] = NetConn{fd, true, desc->user_data, {}};
+    *out = h;
+    return MOD_OK;
+}
+
+ModResult net_poll_event(ModContext*, NetEvent* out) {
+    if (out == nullptr) {
+        return MOD_INVALID_ARGUMENT;
+    }
+    *out = NET_EVENT_INIT;
+    for (auto it = s_conns.begin(); it != s_conns.end(); ++it) {
+        NetConn& c = it->second;
+        fd_set rd, wr;
+        FD_ZERO(&rd);
+        FD_ZERO(&wr);
+        FD_SET(c.fd, &rd);
+        FD_SET(c.fd, &wr);
+        timeval tv{0, 0};
+        if (select(c.fd + 1, &rd, &wr, nullptr, &tv) <= 0) {
+            continue;
+        }
+        out->handle = it->first;
+        out->user_data = c.userData;
+        if (c.connecting) {
+            if (!FD_ISSET(c.fd, &wr)) {
+                continue;
+            }
+            int err = 0;
+            socklen_t len = sizeof(err);
+            getsockopt(c.fd, SOL_SOCKET, SO_ERROR, &err, &len);
+            if (err != 0) {
+                out->type = NET_EVENT_CLOSED;
+                out->error = err == ECONNREFUSED ? NET_ERROR_REFUSED : NET_ERROR_NETWORK;
+                out->error_message = err == ECONNREFUSED ? "connection refused" : "network error";
+                ::close(c.fd);
+                s_conns.erase(it);
+                return MOD_OK;
+            }
+            c.connecting = false;
+            out->type = NET_EVENT_CONNECTED;
+            return MOD_OK;
+        }
+        net_flush(c);
+        if (!FD_ISSET(c.fd, &rd)) {
+            continue;
+        }
+        char buf[16384];
+        const ssize_t n = ::recv(c.fd, buf, sizeof(buf), 0);
+        if (n > 0) {
+            s_netData.assign(buf, static_cast<size_t>(n));
+            out->type = NET_EVENT_STREAM_DATA;
+            out->data = s_netData.data();
+            out->size = s_netData.size();
+            return MOD_OK;
+        }
+        if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) {
+            out->type = NET_EVENT_CLOSED;  // peer closed (n == 0): a normal end
+            out->error = n == 0 ? NET_ERROR_NONE : NET_ERROR_RESET;
+            ::close(c.fd);
+            s_conns.erase(it);
+            return MOD_OK;
+        }
+    }
+    return MOD_OK;  // NET_EVENT_NONE
+}
+
+ModResult net_send(ModContext*, NetHandle h, const void* data, size_t size) {
+    const auto it = s_conns.find(h);
+    if (it == s_conns.end() || it->second.connecting) {
+        return MOD_INVALID_ARGUMENT;
+    }
+    it->second.out.append(static_cast<const char*>(data), size);
+    net_flush(it->second);
+    return MOD_OK;
+}
+
+ModResult net_close(ModContext*, NetHandle h) {
+    const auto it = s_conns.find(h);
+    if (it == s_conns.end()) {
+        return MOD_INVALID_ARGUMENT;
+    }
+    ::close(it->second.fd);
+    s_conns.erase(it);
     return MOD_OK;
 }
 
@@ -675,6 +819,14 @@ void install_services(const Gpu& gpu, const std::filesystem::path& configFile) {
     svc_gfx = &gfx;
     svc_ui = &ui;
     svc_hook = &hook;
+
+    static NetService net{};
+    net.header = SERVICE_HEADER(NetService, NET_SERVICE_MAJOR, NET_SERVICE_MINOR);
+    net.connect = net_connect;
+    net.poll_event = net_poll_event;
+    net.send = net_send;
+    net.close = net_close;
+    svc_net = &net;
 }
 
 bool pump_events() {

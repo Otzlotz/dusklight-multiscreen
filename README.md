@@ -132,6 +132,30 @@ cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir b
   (for HUD mods such as Twilight HD); the second screen still shows everything.
 - Desktop only: **Second screen window**, **Borderless window**, **UI size**.
 
+## Randomizer checks on the map (Dusklight Item Tracker)
+
+With the [Dusklight Item Tracker](https://github.com/Aldeus-Vip/Item_Tracker_Mod_for_Dusklight_Randomizer)
+by Aldeus-Vip installed (in Dusklight's mod installer; it needs the Dusklight Randomizer), the
+second screen's map marks every randomizer check of the current area: **gold** while open,
+**grey** once collected. Works on the area map and on dungeon maps (the floor being shown).
+Toggle with **Randomizer checks on map**; if you changed the tracker's port in its own panel, set
+**Item Tracker port** to match.
+
+How it works (`src/tracker/`):
+
+- The tracker serves its data over plain HTTP on the loopback interface (default
+  `http://127.0.0.1:38100/`, its `docs/protocol.md`). Dusklight's `HttpService` only speaks HTTPS,
+  so the companion opens a `NetService` TCP stream and sends the GET itself
+  (`tracker_client.cpp`); `NetService` is an optional import, so the mod loads without it.
+- It asks `/check-places` every few seconds while the tracker is still reading the game files,
+  then keeps the places and stops asking. With no tracker running the connection is refused and
+  retried every 15 seconds, quietly.
+- Where a check is comes from the tracker (map coordinates, the same ones the companion's maps
+  use). Whether it is collected is read from the save, with the flags its key names
+  (`chest:<stage>:<box>`, `freestanding:<stage>:<item bit>`, `poe:<stage>:<switch>`).
+- `tracker_protocol.cpp` (HTTP parsing, the JSON, the keys) has unit tests; the desktop self-test
+  runs the client against a fake tracker. Not yet checked against the real tracker in the game.
+
 ## Upstream issues (SiggeMcKvack/dusklight-dualscreen-companion)
 
 | Issue | Status here |

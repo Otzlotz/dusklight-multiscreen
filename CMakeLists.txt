@@ -93,6 +93,8 @@ add_mod(dev.siggemckvack.dualscreen_companion
         src/hooks.cpp
         src/config.cpp
         src/slots.cpp
+        src/tracker/tracker_protocol.cpp
+        src/tracker/tracker_client.cpp
         src/companion/dualscreen.cpp
         src/companion/companion.cpp
         src/companion/companion_collect.cpp

@@ -4,6 +4,7 @@
 #endif
 
 #include "dusk/dualscreen.h"
+#include "tracker/tracker_client.hpp"
 #include "dusk/settings.h"
 #include "dusk/guide/browser.hpp"
 
@@ -20,6 +21,8 @@ ConfigVarHandle g_haptics = 0;
 ConfigVarHandle g_fpsOnCompanion = 0;
 ConfigVarHandle g_guideEnabled = 0;
 ConfigVarHandle g_keepMainHud = 0;
+ConfigVarHandle g_trackerChecks = 0;
+ConfigVarHandle g_trackerPort = 0;
 
 const char* const kHudModes[] = {"Wii U style (HUD on bottom)", "3DS style (hearts + A/B on top)"};
 
@@ -39,6 +42,12 @@ void sync_from_config() {
     }
     if (svc_config->get_bool(mod_ctx, g_keepMainHud, &b) == MOD_OK) {
         dusk::dualscreen::setMainHudKept(b);
+    }
+    if (svc_config->get_bool(mod_ctx, g_trackerChecks, &b) == MOD_OK) {
+        dsc::tracker::set_enabled(b);
+    }
+    if (svc_config->get_int(mod_ctx, g_trackerPort, &i) == MOD_OK) {
+        dsc::tracker::set_port(static_cast<int>(i));
     }
     if (svc_config->get_bool(mod_ctx, g_fpsOnCompanion, &b) == MOD_OK) {
         // The host's overlay never knows corner 4; the companion just reads it.
@@ -112,6 +121,28 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
     if (r != MOD_OK) {
         return r;
     }
+    r = add_bound(panel, UI_CONTROL_TOGGLE, "Randomizer checks on map",
+        "With the Dusklight Item Tracker mod installed, mark every randomizer check of the "
+        "current area on the second screen's map: gold while open, grey once collected.",
+        g_trackerChecks);
+    if (r != MOD_OK) {
+        return r;
+    }
+    {
+        UiControlDesc port = UI_CONTROL_DESC_INIT;
+        port.kind = UI_CONTROL_NUMBER;
+        port.label = "Item Tracker port";
+        port.help_rml = "The port the Item Tracker mod serves on (its own panel shows it; 38100 "
+                        "unless you changed it there).";
+        port.binding = UI_BINDING_CONFIG_VAR;
+        port.config_var = g_trackerPort;
+        port.min = 1;
+        port.max = 65535;
+        r = svc_ui->pane_add_control(mod_ctx, panel, &port, nullptr);
+        if (r != MOD_OK) {
+            return r;
+        }
+    }
     r = add_bound(panel, UI_CONTROL_TOGGLE, "Keep HUD on main screen",
         "Leave the game's own HUD on the main screen as if this mod were not installed. The "
         "second screen still shows everything. Use this with HUD mods such as Twilight HD.",
@@ -149,7 +180,9 @@ bool init() {
     if (!register_int("hud_mode", 1, g_hudMode) || !register_bool("haptics", true, g_haptics) ||
         !register_bool("fps_on_companion", false, g_fpsOnCompanion) ||
         !register_bool("guide_enabled", true, g_guideEnabled) ||
-        !register_bool("keep_main_hud", false, g_keepMainHud))
+        !register_bool("keep_main_hud", false, g_keepMainHud) ||
+        !register_bool("tracker_checks", true, g_trackerChecks) ||
+        !register_int("tracker_port", dsc::tracker::kDefaultPort, g_trackerPort))
     {
         mods::log::error("failed to register config vars");
         return false;
