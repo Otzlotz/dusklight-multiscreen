@@ -239,3 +239,7 @@ world map, randomizer checks, pinch input) are Otzlotz's, written with Claude.
   plate shows collected/total. Checks of stages that are not loaded sit at their raw stage
   position, so they can be slightly off.
 - Zoom (pinch, wheel) keeps the point under your fingers or cursor fixed.
+- **TPTracker check guide**: with TPTracker installed, its bundled collection guide (how to reach
+  every check, adapted from Gleed's Tracker, MIT) is queued for the walkthrough reader as
+  "TPTracker Check Guide", one section per area or dungeon. It is written once to the guide
+  import folder (`tptracker-check-guide.html`); delete it from `import/done` to regenerate.

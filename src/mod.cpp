@@ -3,6 +3,7 @@
 #include "slots.hpp"
 #include "present.hpp"
 #include "tracker/ap_checks_api.h"
+#include "tracker/check_markers.hpp"
 #include "tracker/tptracker_api.h"
 #include "tracker/tracker_client.hpp"
 #include "desktop_window.hpp"
@@ -167,6 +168,8 @@ MOD_EXPORT ModResult mod_initialize(ModError* error) {
         dusk::guide::set_guides_root(std::filesystem::path(dataDir) / "guides");
         if (!dusk::guide::ensure_dirs()) {
             mods::log::warn("could not create the guide store under {}", dataDir);
+        } else if (dusk::getSettings().game.guideEnabled.getValue()) {
+            dsc::tracker::export_check_guide(dusk::guide::guides_root());
         }
     } else {
         mods::log::warn("no data directory; the guide reader is unavailable");

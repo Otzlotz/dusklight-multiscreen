@@ -44,6 +44,7 @@ add_mod(com.otzlotz.dusklight_multiscreen
         src/tracker/tracker_client.cpp
         src/tracker/tptracker_source.cpp
         src/tracker/tptracker_data.cpp
+        src/tracker/tptracker_guide.cpp
         src/tracker/zip_read.cpp
         src/multiscreen/multiscreen_display.cpp
         src/multiscreen/multiscreen.cpp

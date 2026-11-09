@@ -5,6 +5,7 @@
 #include "ap_checks_api.h"
 #include "tptracker_api.h"
 #include "tptracker_data.hpp"
+#include "tptracker_guide.hpp"
 #include "zip_read.hpp"
 
 #include "mods/service.hpp"
@@ -94,6 +95,41 @@ bool ap_check_state(const char* name, MarkerState& out) {
     out = marker_state_from_ap(status);
     s_apCache.emplace(name, out);
     return true;
+}
+
+void export_check_guide(const std::filesystem::path& guidesRoot) {
+    const std::filesystem::path name = "tptracker-check-guide.html";
+    std::error_code ec;
+    // Once: the import archives the page, and an archived page is re-converted with the rest.
+    if (std::filesystem::exists(guidesRoot / "import" / name, ec) ||
+        std::filesystem::exists(guidesRoot / "import" / "done" / name, ec))
+    {
+        return;
+    }
+    const char* dataDir = nullptr;
+    if (svc_host->data_dir(mod_ctx, &dataDir) != MOD_OK || dataDir == nullptr) {
+        return;
+    }
+    const std::filesystem::path mods =
+        std::filesystem::path(dataDir).parent_path().parent_path() / "mods";
+    std::string catalogue;
+    std::string guides;
+    if (!read_bundle_file(mods, "res/catalogue.json", catalogue) ||
+        !read_bundle_file(mods, "res/check_guides.json", guides))
+    {
+        return;  // TPTracker not installed (or an older one without its guide)
+    }
+    const std::string html = build_check_guide_html(catalogue, guides);
+    if (html.empty()) {
+        mods::log::warn("could not build the TPTracker check guide");
+        return;
+    }
+    std::filesystem::create_directories(guidesRoot / "import", ec);
+    if (FILE* f = fopen((guidesRoot / "import" / name).string().c_str(), "wb")) {
+        fwrite(html.data(), 1, html.size(), f);
+        fclose(f);
+        mods::log::info("TPTracker check guide queued for the guide reader");
+    }
 }
 
 const std::vector<TpCheck>* tptracker_data_checks(const char* stage) {

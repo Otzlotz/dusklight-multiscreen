@@ -7,6 +7,7 @@
 #include "tptracker_data.hpp"
 
 #include <climits>
+#include <filesystem>
 #include <cstdint>
 #include <vector>
 
@@ -80,5 +81,10 @@ const std::vector<TpCheck>* tptracker_data_checks(const char* stage);
 // that mod is not installed (or does not export the service) or has no such check in the slot.
 // Game thread. (tptracker_source.cpp)
 bool ap_check_state(const char* name, MarkerState& out);
+
+// Queues TPTracker's collection guide (its res/check_guides.json) for the guide reader by writing
+// it to <guidesRoot>/import as a page; a no-op once queued or archived, or without TPTracker.
+// (tptracker_source.cpp)
+void export_check_guide(const std::filesystem::path& guidesRoot);
 
 }  // namespace dsc::tracker

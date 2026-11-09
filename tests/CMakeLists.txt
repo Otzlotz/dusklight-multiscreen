@@ -84,3 +84,13 @@ add_executable(tptracker_data_tests zip_read_test.cpp ../src/tracker/zip_read.cp
 target_include_directories(tptracker_data_tests PRIVATE ../src)
 target_link_libraries(tptracker_data_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
 gtest_discover_tests(tptracker_data_tests)
+
+# TPTracker's collection guide as a walkthrough page.
+add_executable(tptracker_guide_tests
+        tptracker_guide_test.cpp
+        ../src/tracker/tptracker_guide.cpp
+        ../src/guide/convert.cpp
+)
+target_include_directories(tptracker_guide_tests PRIVATE ../src ../src/include)
+target_link_libraries(tptracker_guide_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
+gtest_discover_tests(tptracker_guide_tests)
