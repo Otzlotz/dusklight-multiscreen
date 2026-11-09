@@ -55,6 +55,13 @@ no Android SDK or JDK needed) and copy the `.dusk` into Dusklight's `mods/` fold
 - Closing the window turns the second screen off and puts the HUD back on the main screen; turn it
   back on with *Second screen window* in the Mods panel.
 - The dashboard lays itself out from the window's aspect ratio, like it does for the Thor's panel.
+- Mouse: click = tap, drag = pan or scroll, wheel = zoom the map or scroll the list under the
+  pointer. The map also has - / + buttons beside Reset.
+- **Map: Area / World.** In the field, the switch top-right of the map shows either the local area
+  map or the whole world map: the pause map's region pictures, unvisited regions dimmed, with a
+  marker where you are. Zoom, pan and Reset work on both. (Not yet checked in the real game.)
+- The window never takes keyboard focus, so clicking it does not pause the game ("Pause on focus
+  lost") or take keys away from it.
 
 How it differs from Android (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
 
@@ -74,8 +81,9 @@ How it differs from Android (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
   are laid out for the main screen and stretched to the dashboard's width, so on a very wide
   window with an expanding UI size they come out larger than intended.
 - Mouse input comes from an SDL event watch resolved from the symbol manifest, because
-  `WindowService` reports no pointer events. If SDL is not in the manifest the window still works,
-  it just does not take clicks.
+  `WindowService` reports no pointer events; the window is made non-focusable the same way
+  (`SDL_SetWindowFocusable`). Every SDL function used is present in the v2.0.1 Linux binary; if
+  one cannot be resolved the window still works, it just takes no clicks or can take focus.
 - Not available yet: the in-app guide browser (guides still import from `guides/import`), haptics,
   battery display.
 - Not yet tested on real hardware or against a desktop Dusklight build: the hooks were matched to
@@ -116,8 +124,23 @@ cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir b
 
 - **Layout** — *Wii U style* (whole HUD on the bottom screen) or *3DS style* (hearts and A/B stay on
   the main screen, the bottom screen becomes a control surface).
-- **Haptic feedback**, **FPS counter on bottom screen**, **Walkthrough guide** (+ *Get a guide* opens
-  the in-app browser).
+- **Haptic feedback** (Android), **FPS counter on bottom screen**, **Walkthrough guide** (+ *Get a
+  guide* opens the in-app browser, Android only).
+- **Keep HUD on main screen** — leave the game's own HUD on the main screen as without this mod
+  (for HUD mods such as Twilight HD); the second screen still shows everything.
+- Desktop only: **Second screen window**, **Borderless window**, **UI size**.
+
+## Upstream issues (SiggeMcKvack/dusklight-dualscreen-companion)
+
+| Issue | Status here |
+|---|---|
+| #1 real item slots for I/II | Slot I was already fixed upstream (v0.1.3). Slot II stays the X/Y exchange: its natural button bit is B, which the game uses. |
+| #2 guide marker jumps to the wrong chapter | Fixed: the story progress sets the chapter range, the place only picks within it (`src/guide/progress.hpp`, unit-tested with the reported cases). |
+| #3 Midna button fires the Z item when Call Midna is moved | Fixed: with Call Midna bound, the button presses that action (`midna_bind` in `src/hooks.cpp`). |
+| #3 option to keep the HUD on the main screen | Added: *Keep HUD on main screen*. |
+| #3 the Z item shows on slot I with Twilight HD | Both mods use save slot index 2 for a third item button, so slot I *is* Twilight HD's Z slot. Twilight HD only detects a companion compiled into the game (igawa6's fork), not this mod, so it cannot hand the slot over. Open. |
+| #3 missing A/B/Z graphics with Twilight HD in the Wii U layout | Not reproduced (needs the game and Twilight HD). Open. |
+
 
 ## How it works
 
