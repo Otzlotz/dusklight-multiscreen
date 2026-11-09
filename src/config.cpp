@@ -17,10 +17,12 @@ namespace {
 ConfigVarHandle g_haptics = 0;
 ConfigVarHandle g_fpsOnCompanion = 0;
 ConfigVarHandle g_guideEnabled = 0;
+ConfigVarHandle g_hudMode = 0;
 ConfigVarHandle g_mainHud = 0;
 ConfigVarHandle g_trackerChecks = 0;
 ConfigVarHandle g_trackerPort = 0;
 
+const char* const kLayouts[] = {"Wii U style (HUD on bottom)", "3DS style (hearts + A/B on top)"};
 // Main-window HUD levels; the order is the stored value.
 const char* const kMainHudLevels[] = {"Hide all", "Hearts and buttons only", "Show all"};
 constexpr int64_t kMainHudHearts = 1;
@@ -31,12 +33,12 @@ void sync_from_config() {
     auto& s = dusk::getSettings();
     bool b = false;
     int64_t i = 0;
+    if (svc_config->get_int(mod_ctx, g_hudMode, &i) == MOD_OK) {
+        s.game.dualScreenHudMode.setValue(i == 0 ? kDualHudCinematic : kDualHudFunctional);
+    }
     if (svc_config->get_int(mod_ctx, g_mainHud, &i) == MOD_OK) {
-        // Hearts and buttons on the main window is the 3DS split; the others use the Wii U one
-        // (hide all: everything on the second screen; show all: it shows a copy of it).
-        s.game.dualScreenHudMode.setValue(i == kMainHudHearts ? kDualHudFunctional : kDualHudCinematic);
         dusk::dualscreen::setMainHudKept(i == kMainHudShowAll);
-        dusk::dualscreen::setMainHudTrimmed(i == kMainHudHearts);
+        dusk::dualscreen::setMainHudHeartsOnly(i == kMainHudHearts);
     }
     if (svc_config->get_bool(mod_ctx, g_haptics, &b) == MOD_OK) {
         s.game.dualScreenHaptics.setValue(b);
@@ -80,7 +82,7 @@ bool register_int(const char* name, int64_t def, ConfigVarHandle& out) {
 }
 
 ModResult add_bound(UiElementHandle panel, UiControlKind kind, const char* label, const char* help,
-    ConfigVarHandle var, const char* const* options = kMainHudLevels, size_t optionCount = 3) {
+    ConfigVarHandle var, const char* const* options = nullptr, size_t optionCount = 0) {
     UiControlDesc control = UI_CONTROL_DESC_INIT;
     control.kind = kind;
     control.label = label;
@@ -105,13 +107,20 @@ bool browser_disabled(ModContext*, void*) {
 }
 
 ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
-    ModResult r = add_bound(panel, UI_CONTROL_DROPDOWN, "HUD on main window",
+    ModResult r = add_bound(panel, UI_CONTROL_DROPDOWN, "Layout",
+        "Wii U style puts the whole HUD on the second screen. 3DS style leaves hearts and the "
+        "A/B buttons to the main window and turns the second screen into a control surface "
+        "(pair it with the main window showing at least those).",
+        g_hudMode, kLayouts, std::size(kLayouts));
+    if (r != MOD_OK) {
+        return r;
+    }
+    r = add_bound(panel, UI_CONTROL_DROPDOWN, "HUD on main window",
         "Hide all moves the whole HUD to the second screen. Hearts and buttons only keeps the "
-        "hearts and the A/B buttons on the main window and nothing else, and turns the second "
-        "screen into a control surface. Show all leaves the game's own HUD as if this mod were "
-        "not installed (for HUD mods such as Twilight HD); the second screen still shows "
-        "everything.",
-        g_mainHud);
+        "hearts and the A/B buttons on the main window and nothing else. Show all leaves the "
+        "game's own HUD as if this mod were not installed (for HUD mods such as Twilight HD); "
+        "the second screen still shows everything.",
+        g_mainHud, kMainHudLevels, std::size(kMainHudLevels));
     if (r != MOD_OK) {
         return r;
     }
@@ -169,7 +178,7 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
 }  // namespace
 
 bool init() {
-    if (!register_int("main_hud", kMainHudHearts, g_mainHud) || !register_bool("haptics", true, g_haptics) ||
+    if (!register_int("hud_mode", 1, g_hudMode) || !register_int("main_hud", kMainHudHearts, g_mainHud) || !register_bool("haptics", true, g_haptics) ||
         !register_bool("fps_on_companion", false, g_fpsOnCompanion) ||
         !register_bool("guide_enabled", true, g_guideEnabled) ||
         !register_bool("tracker_checks", true, g_trackerChecks) ||

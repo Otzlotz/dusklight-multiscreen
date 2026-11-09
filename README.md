@@ -116,11 +116,12 @@ cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir b
 
 ## Settings (Mods panel)
 
+- **Layout** — *Wii U style* (whole HUD on the bottom screen) or *3DS style* (hearts and A/B are
+  left to the main window, the bottom screen becomes a control surface).
 - **HUD on main window** — *Hide all* (the whole HUD on the second screen, Wii U style), *Hearts
   and buttons only* (hearts and A/B stay on the main window and nothing else of the HUD does; the
-  second screen becomes a control surface, 3DS style; the default) or *Show all* (the game's own
-  HUD untouched as without this mod, for HUD mods such as Twilight HD; the second screen still
-  shows everything).
+  default) or *Show all* (the game's own HUD untouched as without this mod, for HUD mods such
+  as Twilight HD; the second screen still shows everything).
 - **FPS counter on bottom screen**, **Walkthrough guide**.
 - **Second screen window**, **Borderless window**, **UI size**.
 

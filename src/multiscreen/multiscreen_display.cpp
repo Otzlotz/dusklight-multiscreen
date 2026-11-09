@@ -257,14 +257,14 @@ bool mainHudActive() {
     return !hudOnCompanion() || mainHudRestored();
 }
 
-std::atomic<bool> s_mainHudTrimmed{false};
+std::atomic<bool> s_mainHudHeartsOnly{false};
 
-bool mainHudTrimmed() {
-    return s_mainHudTrimmed.load();
+bool mainHudHeartsOnly() {
+    return s_mainHudHeartsOnly.load();
 }
 
-void setMainHudTrimmed(bool trimmed) {
-    s_mainHudTrimmed = trimmed;
+void setMainHudHeartsOnly(bool heartsOnly) {
+    s_mainHudHeartsOnly = heartsOnly;
 }
 
 bool mainHudKept() {

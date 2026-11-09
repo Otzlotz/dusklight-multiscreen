@@ -70,8 +70,8 @@ DEFINE_HOOK(&daAlink_c::execute, LinkExecute);
 namespace dsc::hooks {
 namespace {
 
-// Where the game's own HUD goes on the MAIN screen. Normally it follows the dual-screen state
-// (moved to the companion, or partly restored in the 3DS layout). With "Keep HUD on main
+// Where the game's own HUD goes on the MAIN screen. Normally it follows the "HUD on main window"
+// level (moved to the companion, or hearts and buttons kept). With "Keep HUD on main
 // screen" the main screen is left exactly as without this mod, for HUD mods such as Twilight
 // HD that restyle it (upstream issue #3); the companion still shows everything. Hooks that only
 // feed the companion's own drawing keep using dualscreen:: directly.
@@ -80,7 +80,8 @@ bool main_hud_moved() {
 }
 
 bool main_hud_restored() {
-    return dusk::dualscreen::mainHudRestored() && !dusk::dualscreen::mainHudKept();
+    return dusk::dualscreen::hudOnCompanion() && dusk::dualscreen::mainHudHeartsOnly() &&
+           !dusk::dualscreen::mainHudKept();
 }
 
 bool main_hud_active() {
@@ -131,7 +132,7 @@ void syncPaneVisibility(dMeter2Draw_c* md, bool dualScreenHud, bool mainHudResto
     for (CPaneMgr* pane : cinematicOnlyPanes) {
         if (pane != NULL) {
             // "Hearts and buttons only" keeps the vessel of light off the main window too.
-            const bool trimmed = pane == md->mpLightDropParent && dusk::dualscreen::mainHudTrimmed();
+            const bool trimmed = pane == md->mpLightDropParent && dusk::dualscreen::mainHudHeartsOnly();
             const bool show = !trimmed &&
                 (state != STATE_CINEMATIC || (pane == md->mpLifeParent && lowLifeHearts));
             if (show) {
