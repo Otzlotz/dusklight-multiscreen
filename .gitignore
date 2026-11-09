@@ -1,9 +1,6 @@
-/build*/
-/cmake-build-*/
-/dusklight/
+build/
+build-*/
 .idea/
-.DS_Store
-.vs/
 .vscode/
-.idea/
-out/
+docs/
+.cache/

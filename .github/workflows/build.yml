@@ -10,6 +10,58 @@ env:
   SYMGEN_VERSION: v1.3.6
 
 jobs:
+  test:
+    name: Host tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake -S tests -B build-tests -G Ninja
+
+      - name: Build
+        run: cmake --build build-tests --parallel
+
+      - name: Test
+        run: ctest --test-dir build-tests --output-on-failure
+
+  desktop-selftest:
+    name: Desktop second screen self-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch Dusklight
+        run: |
+          git submodule update --init --depth 1 extern/dusklight || {
+            sha=$(git ls-tree HEAD extern/dusklight | awk '{print $3}')
+            git -C extern/dusklight fetch --depth 1 origin "$sha"
+            git -C extern/dusklight checkout --force "$sha"
+          }
+          git -C extern/dusklight submodule update --init --depth 1 extern/aurora
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb xdotool imagemagick mesa-vulkan-drivers \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev
+
+      - name: Build desktop_host
+        run: |
+          cmake -S tests/desktop_host -B build-host -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build-host --parallel
+
+      - name: Run self-test
+        run: python3 tests/desktop_host/selftest.py build-host/desktop_host --screenshots shots
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-selftest-screenshots
+          path: shots/
+          if-no-files-found: ignore
+
   build:
     name: Build ${{matrix.platform}}
     runs-on: ${{matrix.runner}}
@@ -26,12 +78,6 @@ jobs:
           - platform: macos-x86_64
             runner: macos-latest
             cmake_args: -DCMAKE_OSX_ARCHITECTURES=x86_64
-          - platform: ios-arm64
-            runner: macos-latest
-            cmake_args: >-
-              -DCMAKE_SYSTEM_NAME=iOS
-              -DCMAKE_OSX_ARCHITECTURES=arm64
-              -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
           - platform: windows-amd64
             runner: windows-latest
             msvc_arch: amd64
@@ -40,21 +86,24 @@ jobs:
             msvc_arch: amd64_arm64
           - platform: android-aarch64
             runner: ubuntu-latest
-            android_ndk: "29.0.14206865"
+            android_ndk: "27.2.12479018"
 
     steps:
       - uses: actions/checkout@v7
-
-      - name: Read pinned Dusklight version
-        id: dusklight
-        shell: bash
-        run: echo "version=$(sed -n 's/.*set(DUSKLIGHT_VERSION "\([^"]*\)").*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Dusklight sources
-        uses: actions/cache@v6
         with:
-          path: dusklight
-          key: dusklight-${{runner.os}}-${{steps.dusklight.outputs.version}}
+          submodules: false
+
+      # Only the Dusklight checkout and its aurora submodule (Dawn headers) are needed, not the
+      # rest of Dusklight's submodules.
+      - name: Fetch Dusklight
+        shell: bash
+        run: |
+          git submodule update --init --depth 1 extern/dusklight || {
+            sha=$(git ls-tree HEAD extern/dusklight | awk '{print $3}')
+            git -C extern/dusklight fetch --depth 1 origin "$sha"
+            git -C extern/dusklight checkout --force "$sha"
+          }
+          git -C extern/dusklight submodule update --init --depth 1 extern/aurora
 
       - name: Enable Visual Studio environment
         if: matrix.msvc_arch
@@ -66,11 +115,18 @@ jobs:
         if: matrix.msvc_arch
         run: choco install ninja
 
-      - name: Install Android NDK
+      - name: Install JDK
+        if: matrix.android_ndk
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK and NDK
         if: matrix.android_ndk
         uses: android-actions/setup-android@v4
         with:
-          packages: ndk;${{matrix.android_ndk}}
+          packages: ndk;${{matrix.android_ndk}} build-tools;35.0.0 platforms;android-35
 
       - name: Configure CMake
         shell: bash

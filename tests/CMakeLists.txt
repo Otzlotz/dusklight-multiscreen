@@ -1,0 +1,79 @@
+# Host-side unit tests.
+#
+# Only for code that can be exercised without the game: no ISO, no renderer, no device. Sources
+# under test are compiled straight into the test binary, so this builds on any host compiler
+# without the Dusklight SDK or an Android toolchain:
+#
+#   cmake -S tests -B build-tests
+#   cmake --build build-tests
+#   ctest --test-dir build-tests --output-on-failure
+#
+# guide_convert_test.cpp comes from igawa6/dusklight (CC0), where this converter originated.
+
+cmake_minimum_required(VERSION 3.25)
+project(dualscreen_companion_tests LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+enable_testing()
+
+include(FetchContent)
+find_package(GTest QUIET)
+if (NOT TARGET GTest::gtest_main)
+    # Git rather than a release tarball: works behind proxies that block archive downloads.
+    FetchContent_Declare(googletest
+            GIT_REPOSITORY https://github.com/google/googletest.git
+            GIT_TAG v1.17.0
+            GIT_SHALLOW TRUE)
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(googletest)
+endif ()
+
+include(GoogleTest)
+
+add_executable(guide_tests
+        guide_convert_test.cpp
+        ../src/guide/convert.cpp
+)
+target_include_directories(guide_tests PRIVATE ../src/include)
+target_link_libraries(guide_tests PRIVATE GTest::gtest_main)
+
+# Optional check against a page actually saved from the in-app browser. Real pages are not
+# committed (third-party content); point this at one locally for the coverage:
+#   cmake -S tests -B build-tests -DGUIDE_TEST_PAGE=/path/to/saved.html
+if (DEFINED GUIDE_TEST_PAGE AND EXISTS "${GUIDE_TEST_PAGE}")
+    target_compile_definitions(guide_tests PRIVATE GUIDE_TEST_PAGE="${GUIDE_TEST_PAGE}")
+endif ()
+
+gtest_discover_tests(guide_tests)
+
+# Canvas size, letterbox and touch mapping shared by drawing and input (header-only).
+add_executable(canvas_layout_tests canvas_layout_test.cpp)
+target_include_directories(canvas_layout_tests PRIVATE ../src)
+target_link_libraries(canvas_layout_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(canvas_layout_tests)
+
+# Guide "you are here" chapter from place and story progress (header-only).
+add_executable(guide_progress_tests guide_progress_test.cpp)
+target_include_directories(guide_progress_tests PRIVATE ../src)
+target_link_libraries(guide_progress_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(guide_progress_tests)
+
+# Protocol with the Dusklight Item Tracker mod: HTTP parsing, /check-places, check keys.
+if (NOT TARGET nlohmann_json::nlohmann_json)
+    FetchContent_Declare(nlohmann_json
+            GIT_REPOSITORY https://github.com/nlohmann/json.git
+            GIT_TAG v3.12.0
+            GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(nlohmann_json)
+endif ()
+add_executable(tracker_protocol_tests tracker_protocol_test.cpp ../src/tracker/tracker_protocol.cpp)
+target_include_directories(tracker_protocol_tests PRIVATE ../src)
+target_link_libraries(tracker_protocol_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
+gtest_discover_tests(tracker_protocol_tests)
+
+# Marker states for randomizer checks (header-only).
+add_executable(check_markers_tests check_markers_test.cpp)
+target_include_directories(check_markers_tests PRIVATE ../src)
+target_link_libraries(check_markers_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(check_markers_tests)

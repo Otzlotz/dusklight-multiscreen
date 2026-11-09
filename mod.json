@@ -1,0 +1,7 @@
+{
+  "id": "dev.siggemckvack.dualscreen_companion",
+  "name": "Dual Screen Companion",
+  "version": "0.1.3",
+  "author": "igawa6 and SiggeMcKvack",
+  "description": "Second-screen companion dashboard: HUD, map, items, quest and collection pages with touch controls. On dual-screen Android handhelds (AYN Thor and similar) it uses the bottom screen; on Windows, macOS and Linux it opens a window for a second monitor (experimental)."
+}
