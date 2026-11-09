@@ -6,6 +6,7 @@
 // Archipelago): the checks are places in the game, and "collected" is read from the save.
 // Pure parsing, so tests/ exercises it; the game side is in tptracker_source.cpp.
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -21,6 +22,7 @@ struct TpCheck {
     float pos[3] = {0.0f, 0.0f, 0.0f};  // stage coordinates, before the room offset
     FlagKind kind = FlagKind::None;
     int flag = -1;
+    uint16_t cats = 0;  // CheckCat bits from the catalogue categories (seed_settings.hpp)
     int save = -1;  // save region of the stage's flags (chest, item, switch); -1 for events
 };
 

@@ -1,5 +1,7 @@
 #include "tptracker_data.hpp"
 
+#include "seed_settings.hpp"
+
 #include <nlohmann/json.hpp>
 
 namespace dsc::tracker {
@@ -59,6 +61,13 @@ bool parse_tptracker_data(std::string_view catalogue, std::string_view positions
         }
         TpCheck base;
         base.name = name;
+        if (c.contains("categories") && c["categories"].is_array()) {
+            for (const json& cat : c["categories"]) {
+                if (cat.is_string()) {
+                    base.cats |= category_bit(cat.get<std::string>());
+                }
+            }
+        }
         if (c.contains("flags") && c["flags"].is_array() && !c["flags"].empty()) {
             const json& f = c["flags"][0];
             if (f.is_object() && f.contains("kind") && f["kind"].is_string() &&

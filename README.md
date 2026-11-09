@@ -243,3 +243,8 @@ world map, randomizer checks, pinch input) are Otzlotz's, written with Claude.
   every check, adapted from Gleed's Tracker, MIT) is queued for the walkthrough reader as
   "TPTracker Check Guide", one section per area or dungeon. It is written once to the guide
   import folder (`tptracker-check-guide.html`); delete it from `import/done` to regenerate.
+- **Only the checks your seed randomizes**: the Dusklight Randomizer's `settings.yaml` switches
+  groups off (Golden Bugs, Sky Characters, Gifts From NPCs, Shop Items, Hidden Skills, Hidden
+  Rupees, Freestanding Rupees, Poe Souls); those checks are vanilla and are not marked on the maps.
+  Hint signs are never marked. It reads the settings of the last seed you generated, once at
+  startup, and not at all when the Archipelago mod is installed (its own logic decides).

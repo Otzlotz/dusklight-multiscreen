@@ -4,6 +4,7 @@
 #include "check_markers.hpp"
 #include "ap_checks_api.h"
 #include "tptracker_api.h"
+#include "seed_settings.hpp"
 #include "tptracker_data.hpp"
 #include "tptracker_guide.hpp"
 #include "zip_read.hpp"
@@ -56,6 +57,21 @@ void load_data() {
     if (!parse_tptracker_data(catalogue, positions, s_data)) {
         mods::log::warn("could not read TPTracker's check data");
         return;
+    }
+    // Only the checks the seed randomizes: groups its settings switch off are vanilla. With the
+    // Archipelago mod installed its own answers decide, so only the never-a-check ones go.
+    SeedSettings settings;
+    if (svc_ap_checks == nullptr) {
+        std::string yaml;
+        if (read_file((mods.parent_path() / "mod_data" / "dev.twilitrealm.randomizer" /
+                          "settings.yaml").string(), yaml))
+        {
+            settings = parse_seed_settings(yaml);
+            mods::log::info("seed settings read from the randomizer's settings.yaml");
+        }
+    }
+    for (auto& kv : s_data) {
+        std::erase_if(kv.second, [&](const TpCheck& c) { return !check_included(c.cats, settings); });
     }
     size_t n = 0;
     for (const auto& kv : s_data) {
