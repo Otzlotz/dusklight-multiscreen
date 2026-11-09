@@ -381,8 +381,8 @@ def run(exe, workdir, shots_dir):
         # expanding layout (the default "Normal" UI size): the same wide window gets more layout
         # room instead of black bars, and clicks still land where the picture is drawn
         host.command("set window_ui_size=2")
-        # 600 px / 1.6 would be only 375 units, under the layout's 448-unit minimum height, so
-        # the units shrink to fit 448 and the width follows: 2400 / (600 / 448) = 1792
+        # "Normal" draws the 448-unit-tall layout at the window's full height (600 / 448 px per
+        # unit), and the width follows the window's shape: 2400 / (600 / 448) = 1792
         check(host.wait_log(r"\[canvas\] 1792x448 units") is not None,
               "'Normal' gives the 2400x600 window a 1792x448-unit layout, no bars")
         time.sleep(1.0)
@@ -398,13 +398,18 @@ def run(exe, workdir, shots_dir):
         check(len(t) >= 2 and abs(t[0][1] - 0.9) < 0.01 and abs(t[0][2] - 0.1) < 0.01,
               f"click near the edge of the expanded layout maps to (0.9, 0.1): {t[:1]}")
 
-        # a bigger window gets proportionally more room at the same UI size
+        # "Normal" scales with the window height: a taller window keeps the 448-unit layout and
+        # draws it bigger, its width following the window's shape (1600 / (1000 / 448) = 717)
         xdotool(display, "windowsize", wid, 1600, 1000)
-        check(host.wait_log(r"\[canvas\] 1000x625 units") is not None,
-              "1600x1000 window gets 1000x625 layout units at 1.6 px per unit")
-        host.command("set window_ui_size=4")  # Extra large: 2.4 px per unit
         check(host.wait_log(r"\[canvas\] 717x448 units") is not None,
-              "'Extra large' gives the same window fewer, bigger units (717x448)")
+              "'Normal' keeps the 1600x1000 window's layout 448 units tall (717x448)")
+        # "Roomy" (0.6) makes the units smaller, so the same window gets more layout room:
+        # 1000 / 448 * 0.6 px per unit gives about 1195x747
+        host.command("set window_ui_size=3")
+        # (+-1 for float rounding; waits for the new size rather than reading the last one)
+        roomy = host.wait_log(r"\[canvas\] (119[4-6])x(74[6-8]) units")
+        check(roomy is not None,
+              "'Roomy' gives the same window smaller units and more room (about 1195x747)")
         host.command("set window_ui_size=2")
 
         xdotool(display, "windowsize", wid, 800, 800)
