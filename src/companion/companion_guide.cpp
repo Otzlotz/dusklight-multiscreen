@@ -1,5 +1,6 @@
 #include "dusk/companion_internal.h"
 #include "dusk/companion_strings.h"
+#include "../guide/progress.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -136,7 +137,9 @@ bool chapterIsDungeon(int chapter) {
     }
 }
 
-int currentChapter() {
+// The chapter the current place belongs to, or 0. On its own this is often wrong (places are
+// revisited across chapters); currentChapter() below weighs it against the story.
+int stageChapter() {
     const char* stage = dComIfGp_getStartStageName();
     if (stage == NULL) {
         return 0;
@@ -292,6 +295,75 @@ int clampToChapter(int chapter, int section) {
         }
     }
     return (last != 0 && section > last) ? last : section;
+}
+
+// Story milestones that open a chapter, beyond the per-section signals above: each dungeon's
+// clear flag puts you in the chapter after it. All named "<dungeon> clear" in
+// d_save_bit_labels.inc.
+struct ChapterMilestone {
+    u16 eventBit;  // dSv_event_flag_c::X
+    int opens;     // the chapter this starts
+};
+constexpr ChapterMilestone kChapterMilestones[] = {
+    {dSv_event_flag_c::M_022, 5},    // Forest Temple clear
+    {dSv_event_flag_c::M_031, 8},    // Goron Mines clear
+    {dSv_event_flag_c::M_045, 11},   // Lakebed Temple clear
+    {dSv_event_flag_c::F_0265, 14},  // Arbiter's Grounds clear
+    {dSv_event_flag_c::F_0266, 16},  // Snowpeak Ruins clear
+    {dSv_event_flag_c::F_0267, 18},  // Temple of Time clear
+    {dSv_event_flag_c::F_0268, 20},  // City in the Sky clear
+    {dSv_event_flag_c::F_0570, 21},  // Palace of Twilight clear
+};
+
+// The furthest chapter the save shows progress in, or 0 on a fresh save.
+int storyFloor() {
+    int floor = 0;
+    const int here = stageChapter();
+    for (const SectionFlag& e : kSectionFlags) {
+        // Map, compass and big key are the CURRENT dungeon's: they only say something about
+        // chapter e.chapter while standing in that chapter's dungeon.
+        const bool perDungeon = e.kind == SectionSignal::DungeonMap ||
+            e.kind == SectionSignal::DungeonCompass || e.kind == SectionSignal::DungeonBossKey;
+        if (perDungeon && here != e.chapter) {
+            continue;
+        }
+        if (e.chapter > floor && sectionDone(e)) {
+            floor = e.chapter;
+        }
+    }
+    for (const ChapterMilestone& m : kChapterMilestones) {
+        if (m.opens > floor && dComIfGs_isEventBit(m.eventBit) != 0) {
+            floor = m.opens;
+        }
+    }
+    return floor;
+}
+
+// Every chapter with a progress signal of its own: the place can only pick a chapter up to the
+// next of these that has not started (see guide/progress.hpp).
+const std::vector<int>& signalChapters() {
+    static const std::vector<int> chapters = [] {
+        std::vector<int> out;
+        for (const SectionFlag& e : kSectionFlags) {
+            out.push_back(e.chapter);
+        }
+        for (const ChapterMilestone& m : kChapterMilestones) {
+            out.push_back(m.opens);
+        }
+        return out;
+    }();
+    return chapters;
+}
+
+int currentChapter() {
+    const int floor = storyFloor();
+    const std::vector<int>& signals = signalChapters();
+    dusk::guide::ChapterInputs in{};
+    in.stageChapter = stageChapter();
+    in.stageIsDungeon = in.stageChapter != 0 && chapterIsDungeon(in.stageChapter);
+    in.storyFloor = floor;
+    in.ceiling = dusk::guide::ceilingFor(floor, signals.data(), static_cast<int>(signals.size()));
+    return dusk::guide::resolveChapter(in);
 }
 
 // Chapter and section the player is currently in, or 0 for "unknown".

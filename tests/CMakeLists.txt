@@ -52,3 +52,9 @@ add_executable(canvas_layout_tests canvas_layout_test.cpp)
 target_include_directories(canvas_layout_tests PRIVATE ../src)
 target_link_libraries(canvas_layout_tests PRIVATE GTest::gtest_main)
 gtest_discover_tests(canvas_layout_tests)
+
+# Guide "you are here" chapter from place and story progress (header-only).
+add_executable(guide_progress_tests guide_progress_test.cpp)
+target_include_directories(guide_progress_tests PRIVATE ../src)
+target_link_libraries(guide_progress_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(guide_progress_tests)
