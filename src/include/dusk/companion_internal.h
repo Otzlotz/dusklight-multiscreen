@@ -740,6 +740,9 @@ extern f32 s_mapResetRect[4];
 // for anyone who does not know the map can be pinched.
 extern f32 s_mapZoomInRect[4];
 extern f32 s_mapZoomOutRect[4];
+// MAP page in the field: the local area map, or the whole world map (pause map regions).
+extern bool s_mapWorldView;
+extern f32 s_mapWorldToggleRect[4];
 
 // Dungeon-map view (companion_dmap.cpp): live full-floor render of the
 // pause-menu dungeon map during gameplay (it fully replaces the minimap in

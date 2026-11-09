@@ -43,6 +43,8 @@ enum StringId {
     STR_EQUIPPED,
     STR_GEAR,
     STR_NO_WARP_HERE,
+    STR_MAP_AREA,
+    STR_MAP_WORLD,
     STR_COUNT,
 };
 

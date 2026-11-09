@@ -186,6 +186,10 @@ const char* const l_strings[][5] = {
      "T\xE9l\xE9portation impossible ici",
      "No puedes teletransportarte aqu\xED",
      "Non puoi teletrasportarti qui"},
+    // STR_MAP_AREA / STR_MAP_WORLD - the map page's switch between the local area map and the
+    // whole world map.
+    {"Area", "Gebiet", "Zone", "Zona", "Zona"},
+    {"World", "Welt", "Monde", "Mundo", "Mondo"},
 };
 // NOLINTEND(bugprone-suspicious-missing-comma)
 

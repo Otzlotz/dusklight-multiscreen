@@ -869,6 +869,12 @@ void handleTouch(f32 w, f32 h) {
                 requestOoccooQuickUse();
                 return;
             }
+            // Area / World switch (field only; hidden in dungeons).
+            if (rectHit(s_mapWorldToggleRect, tx, ty)) {
+                s_mapWorldView = !s_mapWorldView;
+                queueSound(Z2SE_SY_CURSOR_OK, HAPTIC_PRESS);
+                return;
+            }
             // Reset-view button (mode-specific view state). Nothing snaps:
             // the glide (ticked on the MAP page in drawDashboard) eases the
             // view home; the dungeon's zoom/center ride its existing

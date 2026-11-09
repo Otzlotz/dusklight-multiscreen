@@ -1362,10 +1362,277 @@ void drawMapCaption(f32 x0, f32 y1) {
 
 }  // namespace
 
+// ---- Whole world map ---------------------------------------------------------------------
+//
+// The pause map's region pictures, shown as one map on the MAP page ("World" switch). They come
+// from the same place the game reads them: tex/region1..7.bti in FieldMapArchive2, the
+// boot-resident field-map archive (dMenu_Fmap_c::decodeFieldMapData), and are placed by
+// field.dat's region table exactly as dMenu_Fmap2DBack_c::setRegionTexData does: centre at
+// origin + position, size = texture pixels x scale x 100, all in world centimetres. Region 8
+// lives in the pause menu's own archive, only loaded while that menu is open, so it is skipped.
+//
+// Visibility follows dMenu_Fmap2DBack_c::isShowRegion: a region is drawn normally once its
+// region bit is set or the player is in it, otherwise as a dim silhouette, like the game's.
+// Each picture is copied into memory the mod owns (as fieldMapDat() does with field.dat), so
+// nothing here depends on what the pause menu has loaded.
+//
+// Not yet checked against the real game (the in-game check needs a disc): see README.
+namespace {
+
+struct WorldRegion {
+    const ResTIMG* timg = NULL;  // owned copy of tex/regionN.bti
+    int index = -1;              // the pause map's region index: mTextureReadNum - 1
+    f32 originX = 0.0f;
+    f32 originZ = 0.0f;
+    f32 minX = 0.0f;
+    f32 minZ = 0.0f;
+    f32 maxX = 0.0f;
+    f32 maxZ = 0.0f;
+};
+
+constexpr int WORLD_REGION_MAX = 8;
+WorldRegion s_worldRegions[WORLD_REGION_MAX];
+int s_worldRegionCount = 0;
+bool s_worldLoadTried = false;
+
+// The world view's own zoom and pan (the minimap keeps its own).
+f32 s_worldZoom = 1.0f;
+f32 s_worldPanX = 0.0f;
+f32 s_worldPanY = 0.0f;
+bool s_worldResetting = false;
+
+void loadWorldRegions() {
+    if (s_worldLoadTried) {
+        return;
+    }
+    s_worldLoadTried = true;  // one attempt per session, like field.dat
+    dMenu_Fmap_field_data_c* dat = fieldMapDat();
+    JKRAramArchive* arc = dComIfGp_getFieldMapArchive2();
+    if (dat == NULL || arc == NULL) {
+        return;
+    }
+    auto* regions =
+        (dMenu_Fmap_field_region_data_c*)((intptr_t)dat + dat->mRegionDataOffset);
+    for (int i = 0; i < regions->mCount && s_worldRegionCount < WORLD_REGION_MAX; i++) {
+        const dMenu_Fmap_field_region_data_c::data& r = regions->mData[i];
+        const int readNum = r.mTextureReadNum;
+        if (readNum < 1 || readNum > 7) {
+            continue;
+        }
+        char path[24];
+        snprintf(path, sizeof(path), "tex/region%d.bti", readNum);
+        const u32 size = dLib_getExpandSizeFromAramArchive(arc, path);
+        if (size == 0) {
+            continue;
+        }
+        JKRHeap* prevHeap = mDoExt_setCurrentHeap(mDoExt_getZeldaHeap());
+        u8* buf = JKR_NEW_ARRAY_ARGS(u8, size, 0x20);
+        mDoExt_setCurrentHeap(prevHeap);
+        if (buf == NULL) {
+            continue;
+        }
+        if (arc->readResource(buf, size, path) == 0) {
+            JKR_DELETE_ARRAY(buf);
+            continue;
+        }
+        WorldRegion& w = s_worldRegions[s_worldRegionCount++];
+        w.timg = (const ResTIMG*)buf;
+        w.index = readNum - 1;
+        w.originX = r.mOriginX;
+        w.originZ = r.mOriginZ;
+        f32 scale = r.field_0x14;
+        if (scale == 0.0f) {
+            scale = 100.0f;  // setRegionTexData's default
+        }
+        scale *= 100.0f;
+        const f32 cx = w.originX + (f32)r.field_0xc;
+        const f32 cz = w.originZ + (f32)r.field_0x10;
+        const f32 halfW = (f32)(u16)w.timg->width * 0.5f * scale;
+        const f32 halfH = (f32)(u16)w.timg->height * 0.5f * scale;
+        w.minX = cx - halfW;
+        w.maxX = cx + halfW;
+        w.minZ = cz - halfH;
+        w.maxZ = cz + halfH;
+    }
+}
+
+// dMenu_Fmap2DBack_c::isShowRegion without its debug switches.
+bool worldRegionShown(int index) {
+    if (index == 7) {
+        return true;
+    }
+    const int now = dComIfGp_getNowLevel();
+    if (index == 6) {
+        return dComIfGs_isRegionBit(4) || now == 4;
+    }
+    return dComIfGs_isRegionBit(index + 1) || now == index + 1;
+}
+
+// The player in world-map coordinates: stage position + the stage's region origin + the
+// stage's offset in field.dat (dMenu_Fmap2DBack_c::calcOffset). False off the world map.
+bool playerWorldPos(f32* o_x, f32* o_z) {
+    daPy_py_c* player = daPy_getPlayerActorClass();
+    dMenu_Fmap_field_data_c* dat = fieldMapDat();
+    const char* stage = dComIfGp_getStartStageName();
+    if (player == NULL || dat == NULL || stage == NULL) {
+        return false;
+    }
+    auto* stages = (dMenuMapCommon_c::Stage_c*)((intptr_t)dat + dat->mStageDataOffset);
+    const int now = dComIfGp_getNowLevel();
+    const dMenuMapCommon_c::Stage_c::data* match = NULL;
+    for (int i = 0; i < stages->mCount; i++) {
+        const dMenuMapCommon_c::Stage_c::data& e = stages->mData[i];
+        if (strcmp(stage, e.mName) != 0) {
+            continue;
+        }
+        if (match == NULL || e.mRegionNo == now) {
+            match = &e;  // a stage listed under several regions: prefer the one you are in
+        }
+    }
+    if (match == NULL) {
+        return false;
+    }
+    for (int i = 0; i < s_worldRegionCount; i++) {
+        if (s_worldRegions[i].index + 1 == match->mRegionNo) {
+            *o_x = player->current.pos.x + s_worldRegions[i].originX + (f32)match->mOffsetX;
+            *o_z = player->current.pos.z + s_worldRegions[i].originZ + (f32)match->mOffsetZ;
+            return true;
+        }
+    }
+    return false;
+}
+
+void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
+    loadWorldRegions();
+    if (s_worldRegionCount == 0) {
+        drawMapPlaceholder(x0, y0, x1, y1, txt(STR_NO_MAP));
+        s_mapResetRect[2] = s_mapResetRect[0];
+        s_mapZoomInRect[2] = s_mapZoomInRect[0];
+        s_mapZoomOutRect[2] = s_mapZoomOutRect[0];
+        s_mapPanX = 0.0f;
+        s_mapPanY = 0.0f;
+        s_mapPinchDeltaMilli.exchange(0);
+        return;
+    }
+
+    // Gestures: the same pinch/wheel/zoom-button accumulator and drag pan the minimap uses.
+    const int pinchMilli = s_mapPinchDeltaMilli.exchange(0);
+    if (pinchMilli != 0) {
+        s_worldZoom *= 1.0f + (f32)pinchMilli / 1000.0f;
+        s_worldResetting = false;
+    }
+    if (s_mapPanX != 0.0f || s_mapPanY != 0.0f) {
+        s_worldPanX += s_mapPanX;
+        s_worldPanY += s_mapPanY;
+        s_mapPanX = 0.0f;
+        s_mapPanY = 0.0f;
+        s_worldResetting = false;
+    }
+    if (s_mapResetGlide) {
+        s_worldResetting = true;  // Reset tapped (the flag itself is the minimap's to clear)
+    }
+    if (s_worldResetting) {
+        s_worldZoom += (1.0f - s_worldZoom) * ANIM_RATE_FAST;
+        s_worldPanX *= ANIM_DECAY_FAST;
+        s_worldPanY *= ANIM_DECAY_FAST;
+        if (s_worldZoom > 0.99f && s_worldZoom < 1.01f && s_worldPanX * s_worldPanX < 0.25f &&
+            s_worldPanY * s_worldPanY < 0.25f)
+        {
+            s_worldZoom = 1.0f;
+            s_worldPanX = 0.0f;
+            s_worldPanY = 0.0f;
+            s_worldResetting = false;
+        }
+    }
+    s_worldZoom = s_worldZoom < 1.0f ? 1.0f : (s_worldZoom > 8.0f ? 8.0f : s_worldZoom);
+
+    // Fit the union of all region pictures into the window, then zoom and pan.
+    f32 minX = s_worldRegions[0].minX;
+    f32 maxX = s_worldRegions[0].maxX;
+    f32 minZ = s_worldRegions[0].minZ;
+    f32 maxZ = s_worldRegions[0].maxZ;
+    for (int i = 1; i < s_worldRegionCount; i++) {
+        minX = std::min(minX, s_worldRegions[i].minX);
+        maxX = std::max(maxX, s_worldRegions[i].maxX);
+        minZ = std::min(minZ, s_worldRegions[i].minZ);
+        maxZ = std::max(maxZ, s_worldRegions[i].maxZ);
+    }
+    const f32 worldW = maxX - minX;
+    const f32 worldH = maxZ - minZ;
+    const f32 availW = x1 - x0;
+    const f32 availH = y1 - y0;
+    if (!(worldW > 0.0f) || !(worldH > 0.0f) || availW <= 0.0f || availH <= 0.0f) {
+        return;
+    }
+    const f32 pxPerCm = std::min(availW / worldW, availH / worldH) * s_worldZoom;
+    // Keep at least half the map in the window.
+    const f32 limX = worldW * pxPerCm * 0.5f;
+    const f32 limY = worldH * pxPerCm * 0.5f;
+    s_worldPanX = std::max(-limX, std::min(limX, s_worldPanX));
+    s_worldPanY = std::max(-limY, std::min(limY, s_worldPanY));
+    const f32 cx = (x0 + x1) * 0.5f + s_worldPanX;
+    const f32 cy = (y0 + y1) * 0.5f + s_worldPanY;
+    const f32 wcx = (minX + maxX) * 0.5f;
+    const f32 wcz = (minZ + maxZ) * 0.5f;
+    const f32 sign = mapXSign();  // mirror mode flips the world map with the world
+
+    for (int i = 0; i < s_worldRegionCount; i++) {
+        const WorldRegion& r = s_worldRegions[i];
+        const f32 ax = cx + (r.minX - wcx) * sign * pxPerCm;
+        const f32 bx = cx + (r.maxX - wcx) * sign * pxPerCm;
+        const f32 left = std::min(ax, bx);
+        const f32 top = cy + (r.minZ - wcz) * pxPerCm;
+        const f32 w = std::fabs(bx - ax);
+        const f32 h = (r.maxZ - r.minZ) * pxPerCm;
+        if (worldRegionShown(r.index)) {
+            drawTimgTintedMirror(r.timg, left, top, w, h, 0xFF, 0x00000000u, 0xFFFFFFFFu,
+                sign < 0.0f, false);
+        } else {
+            // Unreached: a black silhouette at half alpha, the game's mUnreachedRegion tint.
+            drawTimgTintedMirror(r.timg, left, top, w, h, 0x80, 0x00000000u, 0x000000FFu,
+                sign < 0.0f, false);
+        }
+    }
+
+    // The player: a small diamond-ish marker, drawn as geometry so it is crisp at any zoom.
+    f32 px = 0.0f;
+    f32 pz = 0.0f;
+    if (playerWorldPos(&px, &pz)) {
+        const f32 sx = cx + (px - wcx) * sign * pxPerCm;
+        const f32 sy = cy + (pz - wcz) * pxPerCm;
+        constexpr GXColor kRing = {24, 22, 18, 255};
+        constexpr GXColor kDot = {240, 200, 90, 255};
+        fillRect(sx - 6.0f, sy - 6.0f, sx + 6.0f, sy + 6.0f, kRing);
+        fillRect(sx - 4.0f, sy - 4.0f, sx + 4.0f, sy + 4.0f, kDot);
+    }
+
+    const bool viewMoved = s_worldZoom > 1.01f || s_worldPanX != 0.0f || s_worldPanY != 0.0f;
+    drawMapResetButton(x0, x1, y1, viewMoved);
+}
+
+// The "Area | World" switch, top-right of the map window (the name plate owns the top-left).
+void drawWorldToggle(f32 x1, f32 y0) {
+    constexpr f32 W = 64.0f;
+    constexpr f32 H = 24.0f;
+    const f32 bx = x1 - 4.0f - W;
+    const f32 by = y0 + 4.0f;
+    drawTabPlate(bx, by, W, H, s_mapWorldView);
+    drawTextFittedCentered(bx + W * 0.5f, by + 17.0f, 12.0f, 8.0f, W - 6.0f,
+        s_mapWorldView ? TEXT_TAB_ACTIVE : TEXT_DIM,
+        txt(s_mapWorldView ? STR_MAP_AREA : STR_MAP_WORLD));
+    s_mapWorldToggleRect[0] = bx;
+    s_mapWorldToggleRect[1] = by;
+    s_mapWorldToggleRect[2] = bx + W;
+    s_mapWorldToggleRect[3] = by + H;
+}
+
+}  // namespace
+
 void drawMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
 
     // In dungeons the live floor map replaces the minimap crop.
     if (s_dmapAvailable) {
+        s_mapWorldToggleRect[2] = s_mapWorldToggleRect[0];  // the world map is a field view
         if (drawDungeonMapContent(x0, y0, x1, y1)) {
             drawOoccooButton(x0, y1);
             drawMapNamePlate(x0, y0);
@@ -1391,7 +1658,12 @@ void drawMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         drawMapCaption(x0, y1);
         return;
     }
-    drawMiniMapContent(x0, y0, x1, y1);
+    if (s_mapWorldView) {
+        drawWorldMapContent(x0, y0, x1, y1);
+    } else {
+        drawMiniMapContent(x0, y0, x1, y1);
+    }
+    drawWorldToggle(x1, y0);
     // Jr. lives out here: once Sr. has warped the player out of a dungeon the
     // return item is what SLOT_18 holds, so the overworld map offers it too.
     drawOoccooButton(x0, y1);
