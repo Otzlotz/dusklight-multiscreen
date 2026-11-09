@@ -2067,10 +2067,21 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
             snprintf(line, sizeof(line), "%s  %d/%d", z.label, z.done, z.total);
             constexpr f32 kW = 150.0f;
             constexpr f32 kH = 18.0f;
-            constexpr GXColor kBack = {11, 10, 8, 200};
-            fillRect(sx - kW * 0.5f, sy - kH * 0.5f, sx + kW * 0.5f, sy + kH * 0.5f, kBack);
+            // Plain white on near-black: the map's own browns have no contrast over the region
+            // pictures. Finished zones step back to grey.
+            constexpr GXColor kBack = {0, 0, 0, 230};
+            constexpr GXColor kEdge = {255, 255, 255, 200};
+            const f32 l = sx - kW * 0.5f;
+            const f32 r = sx + kW * 0.5f;
+            const f32 t = sy - kH * 0.5f;
+            const f32 b = sy + kH * 0.5f;
+            fillRect(l, t, r, b, kBack);
+            fillRect(l, t, r, t + 1.0f, kEdge);
+            fillRect(l, b - 1.0f, r, b, kEdge);
+            fillRect(l, t, l + 1.0f, b, kEdge);
+            fillRect(r - 1.0f, t, r, b, kEdge);
             drawTextFittedCentered(sx, sy + 5.0f, 12.0f, 7.0f, kW - 8.0f,
-                z.done == z.total ? TEXT_DIM : TEXT_TAB_ACTIVE, line);
+                z.done == z.total ? 0xB4B4B4FFu : 0xFFFFFFFFu, line);
         }
         char label[96];
         const char* name = s_worldRegions[s_worldSel].name;
