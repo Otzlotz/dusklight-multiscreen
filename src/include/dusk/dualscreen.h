@@ -58,6 +58,11 @@ bool mainHudRestored();
 // this instead of re-deriving that compound at each gate.
 bool mainHudActive();
 
+// "Keep HUD on main screen": the game's HUD stays on the main screen untouched (for HUD mods
+// that restyle it); the companion still shows its own copy. Only the main-screen hooks read it.
+bool mainHudKept();
+void setMainHudKept(bool kept);
+
 // Cinematic safety net: latched true while Link's health is low enough that
 // the hearts pop back onto the MAIN screen (with hysteresis, so the boundary
 // doesn't flicker). Always false in Functional / single-screen — hearts are

@@ -70,6 +70,23 @@ DEFINE_HOOK(&daAlink_c::execute, LinkExecute);
 namespace dsc::hooks {
 namespace {
 
+// Where the game's own HUD goes on the MAIN screen. Normally it follows the dual-screen state
+// (moved to the companion, or partly restored in the 3DS layout). With "Keep HUD on main
+// screen" the main screen is left exactly as without this mod, for HUD mods such as Twilight
+// HD that restyle it (upstream issue #3); the companion still shows everything. Hooks that only
+// feed the companion's own drawing keep using dualscreen:: directly.
+bool main_hud_moved() {
+    return dusk::dualscreen::hudOnCompanion() && !dusk::dualscreen::mainHudKept();
+}
+
+bool main_hud_restored() {
+    return dusk::dualscreen::mainHudRestored() && !dusk::dualscreen::mainHudKept();
+}
+
+bool main_hud_active() {
+    return !main_hud_moved() || main_hud_restored();
+}
+
 using namespace dusk;
 
 // Set while dMeter2Draw_c::draw (the MAIN screen's HUD draw) is running, so the finer-grained
@@ -207,8 +224,8 @@ void carryOrnaments(dMeter2Draw_c* md, bool mainHudRestored) {
 
 HookAction on_meter_draw_pre(ModContext*, void* args, void*, void*) {
     auto* md = ::mods::arg<dMeter2Draw_c*>(args, 0);
-    const bool dualScreenHud = dualscreen::hudOnCompanion();
-    const bool mainHudRestored = dualscreen::mainHudRestored();
+    const bool dualScreenHud = main_hud_moved();
+    const bool mainHudRestored = main_hud_restored();
     syncPaneVisibility(md, dualScreenHud, mainHudRestored, dualscreen::lowLifePopIn());
     carryOrnaments(md, mainHudRestored);
     s_inMainDraw = true;
@@ -246,8 +263,8 @@ HookAction on_pane_show_pre(ModContext*, void* args, void*, void*) {
         return HOOK_CONTINUE;
     }
     auto* pane = ::mods::arg<CPaneMgrAlpha*>(args, 0);
-    if (pane == s_mainDrawMd->mpButtonParent && dualscreen::hudOnCompanion() &&
-        !dualscreen::mainHudRestored())
+    if (pane == s_mainDrawMd->mpButtonParent && main_hud_moved() &&
+        !main_hud_restored())
     {
         return HOOK_SKIP_ORIGINAL;
     }
@@ -256,7 +273,7 @@ HookAction on_pane_show_pre(ModContext*, void* args, void*, void*) {
 
 // Lantern oil gauges: companion-only in both modes.
 HookAction on_kantera_icon_draw_pre(ModContext*, void*, void*, void*) {
-    if (s_inMainDraw && dualscreen::hudOnCompanion()) {
+    if (s_inMainDraw && main_hud_moved()) {
         return HOOK_SKIP_ORIGINAL;
     }
     return HOOK_CONTINUE;
@@ -264,7 +281,7 @@ HookAction on_kantera_icon_draw_pre(ModContext*, void*, void*, void*) {
 
 // X/Y ammo digits (mpItemNumTex) are drawn explicitly by draw(); companion-only in both modes.
 HookAction on_picture_draw_pre(ModContext*, void* args, void*, void*) {
-    if (!s_inMainDraw || s_mainDrawMd == nullptr || !dualscreen::hudOnCompanion()) {
+    if (!s_inMainDraw || s_mainDrawMd == nullptr || !main_hud_moved()) {
         return HOOK_CONTINUE;
     }
     auto* pic = ::mods::arg<J2DPicture*>(args, 0);
@@ -287,10 +304,10 @@ HookAction on_pikari_pre(ModContext*, void* args, void*, void*) {
     }
     auto* md = ::mods::arg<dMeter2Draw_c*>(args, 0);
     auto* pane = ::mods::arg<CPaneMgr*>(args, 1);
-    if (!dualscreen::mainHudActive()) {
+    if (!main_hud_active()) {
         return HOOK_SKIP_ORIGINAL;
     }
-    if (dualscreen::hudOnCompanion() && (pane == md->mpBTextXY[0] || pane == md->mpBTextXY[1])) {
+    if (main_hud_moved() && (pane == md->mpBTextXY[0] || pane == md->mpBTextXY[1])) {
         return HOOK_SKIP_ORIGINAL;
     }
     return HOOK_CONTINUE;
@@ -310,7 +327,7 @@ bool a_aiming() {
 // shift goes on the present args: (posX, posY, textPosX, textPosY, scale).
 HookAction on_present_a_pre(ModContext*, void* args, void*, void*) {
     auto* md = ::mods::arg<dMeter2Draw_c*>(args, 0);
-    if (dualscreen::mainHudRestored() && idleCluster(md) && !a_aiming()) {
+    if (main_hud_restored() && idleCluster(md) && !a_aiming()) {
         ::mods::arg_ref<f32>(args, 1) += 43.0f;
         ::mods::arg_ref<f32>(args, 2) -= 48.0f;
         ::mods::arg_ref<f32>(args, 3) += 43.0f;
@@ -321,7 +338,7 @@ HookAction on_present_a_pre(ModContext*, void* args, void*, void*) {
 
 HookAction on_present_b_pre(ModContext*, void* args, void*, void*) {
     auto* md = ::mods::arg<dMeter2Draw_c*>(args, 0);
-    if (dualscreen::mainHudRestored() && idleCluster(md)) {
+    if (main_hud_restored() && idleCluster(md)) {
         ::mods::arg_ref<f32>(args, 1) += 43.0f;
         ::mods::arg_ref<f32>(args, 2) -= 48.0f;
         ::mods::arg_ref<f32>(args, 3) += 43.0f;
@@ -368,7 +385,7 @@ bool s_subParked = false;
 HookAction on_meter2_draw_pre(ModContext*, void* args, void*, void*) {
     auto* meter = ::mods::arg<dMeter2_c*>(args, 0);
     companion::dmapUpdate();
-    const bool subContentsOnMain = dualscreen::mainHudActive() || meter->mSubContentType == 1 ||
+    const bool subContentsOnMain = main_hud_active() || meter->mSubContentType == 1 ||
                                    meter->mSubContentType == 2 || meter->mSubContentType == 4;
     if (!subContentsOnMain) {
         s_savedSub = meter->mpSubContents;
@@ -392,7 +409,7 @@ void on_meter2_draw_post(ModContext*, void* args, void*, void*) {
 // The minimap lives on the second screen: keep the map render-texture fresh (dMap_c::_draw)
 // but skip compositing it on the main view.
 HookAction on_meter_map_draw_pre(ModContext*, void* args, void*, void*) {
-    if (!dualscreen::hudOnCompanion()) {
+    if (!main_hud_moved()) {
         return HOOK_CONTINUE;
     }
     auto* meterMap = ::mods::arg<dMeterMap_c*>(args, 0);
@@ -651,13 +668,105 @@ void on_set_smell_post(ModContext*, void*, void*, void*) {
     dComIfGs_setSelectItemIndex(SELECT_ITEM_DOWN, s_smellSavedSlot);
 }
 
+// ---- Midna button when "Call Midna" is bound elsewhere ----
+//
+// Dusklight can move the Midna call off Z (Settings > Controls > Call Midna). Once that is bound,
+// daAlink_c::midnaTalkTrigger listens only to the bound action and Z means whatever another mod
+// or the player put on it, so the companion's Midna button injecting Z called nothing and fired
+// the Z item instead (upstream issue #3). In that case the button presses the action itself,
+// the same way Dusklight's own touch controls do: dusk::setVirtualActionBind. Neither function
+// is in the SDK, so both are resolved by name like the other game symbols.
+namespace midna_bind {
+
+// dusk::ActionBinds (src/dusk/action_bindings.h): FIRST_PERSON_CAMERA, CALL_MIDNA, ...
+constexpr int kCallMidna = 1;
+constexpr int kPort = 0;
+constexpr int kUnbound = static_cast<int>(PAD_NATIVE_BUTTON_INVALID);
+// Held for two frames: Dusklight samples actions once per frame, before or after the pad read
+// depending on the frame, and a press must be seen on exactly one sample's rising edge.
+constexpr int kPressFrames = 2;
+
+using GetButtonFn = int (*)(int action, u32 port);
+using SetVirtualFn = void (*)(int action, u32 port, bool pressed, bool available);
+using ClearVirtualFn = void (*)(int action, u32 port);
+
+GetButtonFn s_getButton = nullptr;
+SetVirtualFn s_setVirtual = nullptr;
+ClearVirtualFn s_clearVirtual = nullptr;
+bool s_resolved = false;
+int s_pressFrames = 0;
+
+// By qualified name first; the Itanium mangled name (Linux, macOS, Android) is the fallback for
+// a build where the qualified name is ambiguous (a compiler-split ".cold" clone, for instance).
+void* resolve_symbol(const char* qualified, const char* mangled) {
+    void* addr = nullptr;
+    if (svc_hook->resolve(mod_ctx, qualified, &addr, nullptr) == MOD_OK && addr != nullptr) {
+        return addr;
+    }
+    addr = nullptr;
+    return svc_hook->resolve(mod_ctx, mangled, &addr, nullptr) == MOD_OK ? addr : nullptr;
+}
+
+bool resolve() {
+    if (!s_resolved) {
+        s_resolved = true;
+        void* get = resolve_symbol(
+            "dusk::getActionBindButton", "_ZN4dusk19getActionBindButtonENS_11ActionBindsEj");
+        void* set = resolve_symbol(
+            "dusk::setVirtualActionBind", "_ZN4dusk20setVirtualActionBindENS_11ActionBindsEjbb");
+        void* clear = resolve_symbol(
+            "dusk::clearVirtualActionBind", "_ZN4dusk22clearVirtualActionBindENS_11ActionBindsEj");
+        if (get != nullptr && set != nullptr && clear != nullptr) {
+            s_getButton = reinterpret_cast<GetButtonFn>(get);
+            s_setVirtual = reinterpret_cast<SetVirtualFn>(set);
+            s_clearVirtual = reinterpret_cast<ClearVirtualFn>(clear);
+        } else {
+            DuskLog.warn("Call Midna binding not resolvable; the Midna button always sends Z");
+        }
+    }
+    return s_getButton != nullptr;
+}
+
+// True when the player bound Call Midna to a button of its own (not just our virtual press).
+bool rebound() {
+    return resolve() && s_getButton(kCallMidna, kPort) != kUnbound;
+}
+
+void press() {
+    s_pressFrames = kPressFrames;
+    s_setVirtual(kCallMidna, kPort, true, true);
+}
+
+// Once per frame from the pad hook: release after kPressFrames.
+void tick() {
+    if (s_pressFrames > 0 && --s_pressFrames == 0) {
+        s_clearVirtual(kCallMidna, kPort);
+    }
+}
+
+void shutdown() {
+    if (s_pressFrames > 0 && s_clearVirtual != nullptr) {
+        s_clearVirtual(kCallMidna, kPort);
+    }
+    s_pressFrames = 0;
+}
+
+}  // namespace midna_bind
+
 // ---- pad injection (fork mDoCPd_c::read) ----
 
 void on_pad_read_post(ModContext*, void*, void*, void*) {
+    midna_bind::tick();
+    // The companion's Midna/Z button: a real Z, unless Call Midna lives on another button.
+    bool zPress = companion::consumeZPress();
+    if (zPress && midna_bind::rebound()) {
+        midna_bind::press();
+        zPress = false;
+    }
     // The companion's warp button acts as the map screen's Z (portal-warp mode). The fork
     // OR-ed warpTogglePressed() into dMenu_Fmap_c's dMw_Z_TRIGGER() sites; injecting a real Z
     // here reaches the same checks (one frame later, since the latch is set in mod_update).
-    const bool injectZ = companion::consumeZPress() || companion::warpTogglePressed();
+    const bool injectZ = zPress || companion::warpTogglePressed();
     const u32 holdMask = companion::padHoldMask() | slots::pad_hold_mask();
     interface_of_controller_pad& pad = mDoCPd_c::m_cpadInfo[0];
     if (injectZ) {
@@ -723,6 +832,10 @@ HookAction on_link_execute_pre(ModContext*, void* args, void* retval, void*) {
 }
 
 }  // namespace
+
+void shutdown() {
+    midna_bind::shutdown();
+}
 
 bool install() {
     using namespace ::mods::hook;

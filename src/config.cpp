@@ -3,6 +3,7 @@
 #include "desktop_window.hpp"
 #endif
 
+#include "dusk/dualscreen.h"
 #include "dusk/settings.h"
 #include "dusk/guide/browser.hpp"
 
@@ -18,6 +19,7 @@ ConfigVarHandle g_hudMode = 0;
 ConfigVarHandle g_haptics = 0;
 ConfigVarHandle g_fpsOnCompanion = 0;
 ConfigVarHandle g_guideEnabled = 0;
+ConfigVarHandle g_keepMainHud = 0;
 
 const char* const kHudModes[] = {"Wii U style (HUD on bottom)", "3DS style (hearts + A/B on top)"};
 
@@ -34,6 +36,9 @@ void sync_from_config() {
     }
     if (svc_config->get_bool(mod_ctx, g_guideEnabled, &b) == MOD_OK) {
         s.game.guideEnabled.setValue(b);
+    }
+    if (svc_config->get_bool(mod_ctx, g_keepMainHud, &b) == MOD_OK) {
+        dusk::dualscreen::setMainHudKept(b);
     }
     if (svc_config->get_bool(mod_ctx, g_fpsOnCompanion, &b) == MOD_OK) {
         // The host's overlay never knows corner 4; the companion just reads it.
@@ -107,6 +112,13 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
     if (r != MOD_OK) {
         return r;
     }
+    r = add_bound(panel, UI_CONTROL_TOGGLE, "Keep HUD on main screen",
+        "Leave the game's own HUD on the main screen as if this mod were not installed. The "
+        "second screen still shows everything. Use this with HUD mods such as Twilight HD.",
+        g_keepMainHud);
+    if (r != MOD_OK) {
+        return r;
+    }
     r = add_bound(panel, UI_CONTROL_TOGGLE, "FPS counter on bottom screen",
         "Draw the frame-rate counter on the companion instead of the main screen.",
         g_fpsOnCompanion);
@@ -136,7 +148,8 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
 bool init() {
     if (!register_int("hud_mode", 1, g_hudMode) || !register_bool("haptics", true, g_haptics) ||
         !register_bool("fps_on_companion", false, g_fpsOnCompanion) ||
-        !register_bool("guide_enabled", true, g_guideEnabled))
+        !register_bool("guide_enabled", true, g_guideEnabled) ||
+        !register_bool("keep_main_hud", false, g_keepMainHud))
     {
         mods::log::error("failed to register config vars");
         return false;

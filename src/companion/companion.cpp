@@ -1458,6 +1458,11 @@ namespace {
 // replaces the button cluster during special actions. It lays itself out in
 // main-screen units, so draw it under a 608-wide ortho mapped to our canvas.
 void drawSpecialPanel(f32 w, f32 h) {
+    // With the HUD kept on the main screen the panel is drawn there (hooks.cpp leaves it in
+    // place); drawing the same sub-contents a second time here would only duplicate it.
+    if (dualscreen::mainHudKept()) {
+        return;
+    }
     dMeter2_c* meter = dMeter2Info_getMeterClass();
     if (meter == NULL) {
         return;

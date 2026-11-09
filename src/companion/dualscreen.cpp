@@ -42,7 +42,8 @@ std::atomic<bool> s_displayAvailable{false};
 // Surface size of the bottom panel, for the canvas aspect.
 std::atomic<uint32_t> s_surfaceW{0};
 std::atomic<uint32_t> s_surfaceH{0};
-std::atomic<float> s_layoutUnitPx{0.0f};  // 0 = fixed-height canvas (see setLayoutUnitPixels)
+std::atomic<float> s_layoutUnitPx{0.0f};
+std::atomic<bool> s_mainHudKept{false};  // see setMainHudKept  // 0 = fixed-height canvas (see setLayoutUnitPixels)
 // Last resolved dashboard texture, re-presented (with the live dim) on frames where the capture
 // is skipped, so stage transitions hold the last frame instead of flashing.
 WGPUTextureView s_lastView = nullptr;
@@ -254,6 +255,14 @@ bool mainHudRestored() {
 
 bool mainHudActive() {
     return !hudOnCompanion() || mainHudRestored();
+}
+
+bool mainHudKept() {
+    return s_mainHudKept.load();
+}
+
+void setMainHudKept(bool kept) {
+    s_mainHudKept = kept;
 }
 
 bool lowLifePopIn() {

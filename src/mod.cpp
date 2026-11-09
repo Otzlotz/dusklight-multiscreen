@@ -230,6 +230,7 @@ MOD_EXPORT ModResult mod_shutdown(ModError*) {
         g_afterHudHook = 0;
     }
     dsc::slots::shutdown();
+    dsc::hooks::shutdown();
     // Drop the swapchain before the Presentation goes away (see ack_surface_change).
     dsc::present::shutdown();
     dusk::dualscreen::shutdown();
