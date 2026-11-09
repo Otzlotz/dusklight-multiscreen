@@ -34,6 +34,11 @@ void touchEvent(int action, float u, float v);
 // Pinch gesture on the second screen (MAP page zoom). Thread-safe.
 void pinchZoom(float factor);
 
+// Mouse wheel at (u, v) on the second screen, in notches (positive = away from the user).
+// Zooms the map under the pointer, scrolls the list or reader under it, does nothing elsewhere.
+// Unlike pinchZoom it goes by where the pointer IS, not where the last press started. Thread-safe.
+void wheelEvent(float u, float v, float notches);
+
 // True once per tap on the companion's wolf/human transform button; the
 // game frame loop consumes it and runs the quick transform there (starting
 // a player proc from the draw pass is unsafe).

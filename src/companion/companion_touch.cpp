@@ -5,6 +5,9 @@
 // this frame's draw just published (s_invCells, s_gearBox*, s_dropRect).
 
 #include "dusk/companion.h"
+
+#include <cmath>
+
 #include "dusk/companion_internal.h"
 #include "dusk/companion_strings.h"
 #include "dusk/dualscreen.h"
@@ -898,7 +901,49 @@ void handleTouch(f32 w, f32 h) {
 
 // Per-frame drag/tap processing for the ITEMS page (game thread, after the
 // page has refreshed its geometry).
+// Mouse wheel (desktop): by where the pointer is, not where the last press began.
+// Over the map it zooms one pinch-step per notch (x1.1, as the wheel did before); over a
+// scrollable list or reader it scrolls; anywhere else it is ignored rather than stored up.
+void processWheel(f32 w, f32 h) {
+    const int milli = s_wheelNotchMilli.exchange(0);
+    if (milli == 0 || s_pageSliding) {
+        return;
+    }
+    const f32 notches = (f32)milli / 1000.0f;
+    const uint32_t packed = s_wheelPos.load();
+    const f32 tx = (f32)(packed >> 16) / 65535.0f * w;
+    const f32 ty = (f32)(packed & 0xFFFF) / 65535.0f * h;
+    const bool overContent = s_contentRect[2] > s_contentRect[0] &&
+        rectHit(s_contentRect, tx, ty);
+    if (!overContent) {
+        return;
+    }
+    if (s_page.load() == PAGE_MAP && !guideIsOpen()) {
+        s_mapPinchDeltaMilli.fetch_add((int)((std::pow(1.1f, notches) - 1.0f) * 1000.0f));
+        s_mapResetGlide = false;
+        return;
+    }
+    // The same lists a vertical drag scrolls (see processDragTouch); the draws clamp.
+    f32* scrollVar = NULL;
+    if (guideIsOpen()) {
+        scrollVar = &s_scrollGuide;
+    } else if (s_page.load() == PAGE_COLLECTION) {
+        const int ctab = s_collectTab.load();
+        if (ctab == 3 || ctab == 4) {
+            scrollVar = s_readerSel >= 0 ? &s_scrollBody
+                                         : (ctab == 3 ? &s_scrollSkills : &s_scrollMail);
+        }
+    } else if (s_page.load() == PAGE_INVENTORY && s_itemInfoSlot >= 0) {
+        scrollVar = &s_scrollItemInfo;
+    }
+    if (scrollVar != NULL) {
+        constexpr f32 kScrollPerNotch = 36.0f;  // about two lines of body text
+        *scrollVar -= notches * kScrollPerNotch;
+    }
+}
+
 void processDragTouch(f32 w, f32 h) {
+    processWheel(w, h);
     const int phase = s_touchPhase.load();
     if (phase == 0) {
         return;

@@ -23,7 +23,7 @@
 //     --control  poll FILE every frame for appended commands: "set NAME=VALUE" (as --set,
 //                applied immediately) or "quit" (clean shutdown). Used by selftest.py.
 //
-// Output lines the self-test parses: "[touch] <action> <u> <v>", "[zoom] <factor>",
+// Output lines the self-test parses: "[touch] <action> <u> <v>", "[wheel] <u> <v> <notches>",
 // "[surface] <w>x<h>", "[display] <0|1>", "[frame] <n>", and "[result] errors=<n>".
 
 #include "host_services.hpp"
@@ -176,21 +176,21 @@ void update_canvas(const host::Gpu& gpu, Canvas& canvas) {
     wgpuQueueWriteTexture(gpu.queue, &dst, pixels.data(), pixels.size(), &layout, &extent);
 }
 
-// mod.cpp's pump_input, with the companion's touchEvent/pinchZoom replaced by logging and the
+// mod.cpp's pump_input, with the companion's touchEvent/wheelEvent replaced by logging and the
 // tap marker.
 void pump_input(Canvas& canvas) {
     dsc::desktop::TouchEvent events[64];
     const size_t n = dsc::desktop::drain_touch(events, 64);
     for (size_t i = 0; i < n; ++i) {
+        if (events[i].action == dsc::desktop::kWheel) {
+            std::printf("[wheel] %.4f %.4f %.2f\n", events[i].u, events[i].v, events[i].notches);
+            continue;
+        }
         std::printf("[touch] %d %.4f %.4f\n", events[i].action, events[i].u, events[i].v);
         canvas.hasTap = true;
         canvas.tapU = events[i].u;
         canvas.tapV = events[i].v;
         canvas.dirty = true;
-    }
-    const float zoom = dsc::desktop::take_pinch();
-    if (zoom != 1.0f) {
-        std::printf("[zoom] %.4f\n", zoom);
     }
 }
 

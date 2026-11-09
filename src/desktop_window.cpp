@@ -311,8 +311,5 @@ size_t drain_touch(TouchEvent* out, size_t max) {
     return mouse::drain(out, max, pictureW, pictureH);
 }
 
-float take_pinch() {
-    return mouse::take_zoom();
-}
 
 }  // namespace dsc::desktop

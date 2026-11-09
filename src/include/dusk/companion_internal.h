@@ -702,6 +702,10 @@ void drawListScrollHint(f32 x1, f32 y0, f32 y1, f32 scroll, f32 maxScroll, f32 v
 // s_mapRenderScale (= 1/zoom) widens the renderer's window via
 // mapViewAdjust so the texture covers more world.
 extern std::atomic<int> s_mapPinchDeltaMilli;
+// Mouse wheel waiting for processDragTouch: notches x1000 and the pointer (packed like
+// s_touchPos).
+extern std::atomic<int> s_wheelNotchMilli;
+extern std::atomic<uint32_t> s_wheelPos;
 extern f32 s_mapZoom;
 extern f32 s_mapRenderScale;
 extern f32 s_mapPanX;

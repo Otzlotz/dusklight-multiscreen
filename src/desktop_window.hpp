@@ -10,10 +10,12 @@
 namespace dsc::desktop {
 
 struct TouchEvent {
-    int action;  // 0 down, 1 move, 2 up (same codes as the Android bridge)
-    float u;     // 0..1 across the picture as drawn (not the window: it can be letterboxed)
+    int action;     // 0 down, 1 move, 2 up (same codes as the Android bridge), or kWheel
+    float u;        // 0..1 across the picture as drawn (not the window: it can be letterboxed)
     float v;
+    float notches;  // kWheel only: wheel notches, positive away from the user
 };
+inline constexpr int kWheel = 4;
 
 // Game thread, from mod_initialize: registers the window config vars and opens the window if
 // enabled. Returns false only on hard failure.
@@ -29,9 +31,9 @@ ModResult add_panel_controls(UiElementHandle panel);
 // True while the window is open; drives dusk::dualscreen::setDisplayAvailable.
 bool display_available();
 
+// Clicks, drags and wheel notches since the last call. Wheel events over the black bars are
+// dropped, like presses there.
 size_t drain_touch(TouchEvent* out, size_t max);
-// Multiplicative zoom factor accumulated from the mouse wheel since the last call (1.0 = none).
-float take_pinch();
 
 // desktop_mouse.cpp: SDL event watch, resolved by name from the symbol manifest. Best effort:
 // without it the second screen still works, it just does not take clicks.
@@ -44,7 +46,6 @@ void set_target(const char* title, uint32_t width, uint32_t height);
 // pictureW x pictureH that present.cpp letterboxes into the window (0x0 if none pushed yet).
 // Presses on the black bars are dropped.
 size_t drain(TouchEvent* out, size_t max, uint32_t pictureW, uint32_t pictureH);
-float take_zoom();
 }  // namespace mouse
 
 }  // namespace dsc::desktop

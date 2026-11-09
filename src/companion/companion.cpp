@@ -196,6 +196,8 @@ f32 s_itemInfoBtnRect[4];
 f32 s_scrollItemInfo = 0.0f;
 
 std::atomic<int> s_mapPinchDeltaMilli{0};
+std::atomic<int> s_wheelNotchMilli{0};
+std::atomic<uint32_t> s_wheelPos{0};
 f32 s_mapZoom = 1.0f;
 f32 s_mapRenderScale = 1.0f;
 f32 s_mapPanX = 0.0f;
@@ -677,6 +679,13 @@ void pinchZoom(float factor) {
         // cross-thread bool clear, like the other gesture flags).
         s_mapResetGlide = false;
     }
+}
+
+void wheelEvent(float u, float v, float notches) {
+    u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
+    v = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+    s_wheelPos.store(((uint32_t)(u * 65535.0f) << 16) | (uint32_t)(v * 65535.0f));
+    s_wheelNotchMilli.fetch_add((int)(notches * 1000.0f));
 }
 
 bool consumeTransformRequest() {

@@ -89,16 +89,16 @@ bool s_dragging = false;
 // are turned into picture coordinates in drain(), on the game thread, where the size of the
 // picture on screen is known.
 struct RawEvent {
-    int action;
+    int action;  // TouchEvent codes, plus kWheel
     float x;
     float y;
     float windowW;
     float windowH;
+    float notches;  // kWheel only
 };
 constexpr size_t kQueueSize = 64;
 RawEvent s_queue[kQueueSize];
 size_t s_queued = 0;
-float s_zoom = 1.0f;
 
 // Game thread only (drain): whether the current press started on the picture. A press on the
 // letterbox bars is dropped together with the drag and release that follow it.
@@ -132,17 +132,20 @@ bool is_target(uint32_t windowId) {
 }
 
 // Caller holds s_mutex.
-void push(int action, float x, float y) {
+void push(int action, float x, float y, float notches = 0.0f) {
     if (s_width <= 0.0f || s_height <= 0.0f) {
         return;
     }
     if (action == 1 && s_queued > 0 && s_queue[s_queued - 1].action == 1) {
         s_queued--;  // coalesce motion: only the latest position matters
     }
+    if (action == kWheel && s_queued > 0 && s_queue[s_queued - 1].action == kWheel) {
+        notches += s_queue[--s_queued].notches;  // coalesce: a fast spin is one larger step
+    }
     if (s_queued == kQueueSize) {
         return;
     }
-    s_queue[s_queued++] = RawEvent{action, x, y, s_width, s_height};
+    s_queue[s_queued++] = RawEvent{action, x, y, s_width, s_height, notches};
 }
 
 bool on_event(void*, void* raw) {
@@ -183,9 +186,9 @@ bool on_event(void*, void* raw) {
     case kEventMouseWheel: {
         SdlWheel e;
         std::memcpy(&e, raw, sizeof(e));
-        const float steps = e.direction == kWheelFlipped ? -e.y : e.y;
-        // One wheel notch is roughly a 10% zoom, like a short pinch.
-        s_zoom *= std::pow(1.1f, steps);
+        const float notches = e.direction == kWheelFlipped ? -e.y : e.y;
+        // Where the pointer is decides what the wheel does (companion::wheelEvent).
+        push(kWheel, e.mouse_x, e.mouse_y, notches);
         break;
     }
     default:
@@ -262,6 +265,12 @@ size_t drain(TouchEvent* out, size_t max, uint32_t pictureW, uint32_t pictureH) 
         float v = 0.0f;
         const bool onPicture =
             layout::target_to_source(e.x, e.y, pw, ph, e.windowW, e.windowH, u, v);
+        if (e.action == kWheel) {
+            if (onPicture) {  // on the bars it is not over anything
+                out[n++] = TouchEvent{kWheel, u, v, e.notches};
+            }
+            continue;
+        }
         if (e.action == 0) {
             s_gestureOnPicture = onPicture;
         }
@@ -272,16 +281,9 @@ size_t drain(TouchEvent* out, size_t max, uint32_t pictureW, uint32_t pictureH) 
             s_gestureOnPicture = false;
         }
         // Moves and the release outside the picture are clamped to its edge, so a drag ends.
-        out[n++] = TouchEvent{e.action, u, v};
+        out[n++] = TouchEvent{e.action, u, v, 0.0f};
     }
     return n;
-}
-
-float take_zoom() {
-    std::lock_guard lock(s_mutex);
-    const float zoom = s_zoom;
-    s_zoom = 1.0f;
-    return zoom;
 }
 
 }  // namespace dsc::desktop::mouse

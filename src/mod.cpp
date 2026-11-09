@@ -117,11 +117,11 @@ void pump_input() {
     dsc::desktop::TouchEvent events[64];
     const size_t n = dsc::desktop::drain_touch(events, 64);
     for (size_t i = 0; i < n; ++i) {
-        dusk::companion::touchEvent(events[i].action, events[i].u, events[i].v);
-    }
-    const float zoom = dsc::desktop::take_pinch();
-    if (zoom != 1.0f) {
-        dusk::companion::pinchZoom(zoom);
+        if (events[i].action == dsc::desktop::kWheel) {
+            dusk::companion::wheelEvent(events[i].u, events[i].v, events[i].notches);
+        } else {
+            dusk::companion::touchEvent(events[i].action, events[i].u, events[i].v);
+        }
     }
     dusk::companion::setBatteryStatus(-1, false);  // desktops: unknown, the HUD hides it
 }

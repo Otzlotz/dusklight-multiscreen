@@ -7,7 +7,7 @@ way a person sitting at the second monitor would:
   1. the window appears with the configured title and default size
   2. it draws the canvas correctly (quadrant colours at the expected spots, edge to edge)
   3. a click arrives as a touch at the right normalised position, and the canvas reacts
-  4. a drag arrives as down / move / up, the mouse wheel as zoom
+  4. a drag arrives as down / move / up, the mouse wheel as notches at the pointer
   5. resizing the window resizes the canvas (the dashboard follows the window's aspect)
   6. moving and resizing are saved, and a second run reopens the window where it was left
   7. toggling borderless recreates the window, which keeps drawing
@@ -257,15 +257,17 @@ def run(exe, workdir, shots_dir):
         check(bool(drag) and abs(drag[-1][1] - 0.4) < 0.02 and abs(drag[-1][2] - 0.7) < 0.02,
               f"drag ends at (0.4, 0.7): {drag[-1] if drag else None}")
 
-        # wheel: two notches up = 1.1^2
+        # wheel: two notches up, at the pointer (still where the drag ended); the companion then
+        # zooms the map or scrolls a list by where that is (companion::wheelEvent)
         xdotool(display, "click", "4")
         xdotool(display, "click", "4")
         time.sleep(0.5)
-        zooms = [float(z) for z in re.findall(r"\[zoom\] ([\d.]+)", host.log())]
-        total = 1.0
-        for z in zooms:
-            total *= z
-        check(abs(total - 1.21) < 0.01, f"two wheel notches zoom in by 1.21 (got {total:.4f})")
+        wheel = [(float(u), float(v), float(n)) for u, v, n in
+                 re.findall(r"\[wheel\] ([\d.]+) ([\d.]+) (-?[\d.]+)", host.log())]
+        total = sum(n for _, _, n in wheel)
+        check(abs(total - 2.0) < 0.01, f"two wheel notches arrive as 2 (got {total:.2f})")
+        check(bool(wheel) and abs(wheel[-1][0] - 0.4) < 0.02 and abs(wheel[-1][1] - 0.7) < 0.02,
+              f"wheel arrives at the pointer (0.4, 0.7): {wheel[-1] if wheel else None}")
 
         # clicks on the game's main window (top-left stand-in) and on the bare desktop are not ours
         before = len(touches(host.log()))
