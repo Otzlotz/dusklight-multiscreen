@@ -61,13 +61,13 @@ How the window works (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
 
 - `WindowService` + `register_window_present_target` give the window; `present.cpp` blits the
   dashboard into it with a letterbox fit and a dim.
-- **UI size** (Mods panel): *Small*, *Normal* (default), *Large* and *Extra large* keep the
-  dashboard's buttons and text at a fixed size and let a bigger window give the layout more room:
-  header, tabs and the side column stay put, the content area (map, items, pages) grows. The
-  picture always has the window's shape, so there are no black bars. Sizes follow the monitor's
-  scaling (200% on a 4K screen looks like 100% on a 1080p one). *Fit window* keeps the handheld
-  behaviour of the original: a fixed 448-unit-tall layout zoomed to the window, letterboxed if the shape is
-  outside what it can follow. The rule lives in `src/canvas_layout.hpp`.
+- **UI size** (Mods panel): *Normal* (default) draws the 448-unit-tall layout at the window's
+  full height, so buttons and text grow with the window and nothing overlaps beyond what the
+  layout was designed for; a wider window gives the content area (map, items, pages) more room.
+  *Compact* and *Roomy* shrink the elements to give the content more room. The picture always has
+  the window's shape, so there are no black bars. *Fit window* keeps the handheld behaviour of
+  the original: the whole dashboard zoomed to the window, letterboxed if the shape is outside
+  what it can follow. The rule lives in `src/canvas_layout.hpp`.
 - Clicks are mapped through the same fit the picture is drawn with (`canvas_layout.hpp`, shared
   by `present.cpp` and the mouse code), so they land where things are drawn; clicks on black bars
   are ignored.
@@ -230,3 +230,12 @@ world map, randomizer checks, pinch input) are Otzlotz's, written with Claude.
 - **Otzlotz**: Dusklight Multiscreen, the continuation.
 - [OTPR26/twilight-hd-hud](https://github.com/OTPR26/twilight-hd-hud) for the third item slot idea;
   TPTracker (mikey022) and the Dusklight Archipelago mod (NoahsMaximum) for the integrations above.
+
+## Second-screen view options
+
+- **Minimal HUD** (Mods panel): only hearts and buttons on the second screen.
+- **World map**: tap a region to zoom into it and see its randomizer checks (needs TPTracker's
+  data); tap another region to switch, tap the selected one or empty space to go back. The name
+  plate shows collected/total. Checks of stages that are not loaded sit at their raw stage
+  position, so they can be slightly off.
+- Zoom (pinch, wheel) keeps the point under your fingers or cursor fixed.

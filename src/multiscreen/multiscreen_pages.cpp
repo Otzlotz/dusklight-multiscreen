@@ -1744,6 +1744,74 @@ bool playerWorldPos(f32* o_x, f32* o_z) {
     return false;
 }
 
+// Randomizer checks on the world map: every TPTracker check of a stage the pause map places in
+// the region, at its stage position moved by the stage's offset into the region (the same step
+// playerWorldPos takes for the player). The room offset the minimap applies is only known for
+// the rooms that are loaded, so other stages' checks sit at their raw position: close, not exact.
+struct WorldCheck {
+    f32 x;
+    f32 z;
+    dsc::tracker::MarkerState state;
+};
+
+// Fills `out` with the checks of region `regionNo` (1-based, as in the stage table) and counts
+// the collected ones. Empty when TPTracker's data is not installed or the option is off.
+void buildWorldChecks(int regionNo, std::vector<WorldCheck>& out, int* o_done) {
+    out.clear();
+    *o_done = 0;
+    dMenu_Fmap_field_data_c* dat = fieldMapDat();
+    if (dat == NULL || !dsc::tracker::enabled()) {
+        return;
+    }
+    const WorldRegion* region = NULL;
+    for (int i = 0; i < s_worldRegionCount; i++) {
+        if (s_worldRegions[i].index + 1 == regionNo) {
+            region = &s_worldRegions[i];
+        }
+    }
+    if (region == NULL) {
+        return;
+    }
+    const char* here = dComIfGp_getStartStageName();
+    auto* stages = (dMenuMapCommon_c::Stage_c*)((intptr_t)dat + dat->mStageDataOffset);
+    for (int i = 0; i < stages->mCount; i++) {
+        const dMenuMapCommon_c::Stage_c::data& e = stages->mData[i];
+        if (e.mRegionNo != regionNo) {
+            continue;
+        }
+        const std::vector<dsc::tracker::TpCheck>* checks =
+            dsc::tracker::tptracker_data_checks(e.mName);
+        if (checks == NULL) {
+            continue;
+        }
+        const bool loaded = here != NULL && strcmp(here, e.mName) == 0;
+        for (const dsc::tracker::TpCheck& c : *checks) {
+            BE(Vec) p;
+            p.x = c.pos[0];
+            p.y = c.pos[1];
+            p.z = c.pos[2];
+            if (loaded) {
+                dMapInfo_n::correctionOriginPos((s8)c.room, &p);
+            }
+            WorldCheck w;
+            w.x = p.x + region->originX + (f32)e.mOffsetX;
+            w.z = p.z + region->originZ + (f32)e.mOffsetZ;
+            w.state = dsc::tracker::MarkerState::Accessible;
+            if (!dsc::tracker::ap_check_state(c.name.c_str(), w.state)) {
+                // Stage item bits are only readable for the stage being played.
+                const bool readable = c.kind != dsc::tracker::FlagKind::Item || loaded;
+                if (readable && tpCheckCollected(c)) {
+                    w.state = dsc::tracker::MarkerState::Done;
+                }
+            }
+            if (w.state == dsc::tracker::MarkerState::Done) {
+                (*o_done)++;
+            }
+            out.push_back(w);
+        }
+    }
+}
+
 void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     loadWorldRegions();
     if (s_worldRegionCount == 0) {
@@ -1932,9 +2000,32 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         fillRect(l, t + h - kLine, l + w, t + h, kFrame);
         fillRect(l, t, l + kLine, t + h, kFrame);
         fillRect(l + w - kLine, t, l + w, t + h, kFrame);
+        // The region's checks, over the zoomed-in picture; the plate carries the tally.
+        static std::vector<WorldCheck> s_worldChecks;
+        int done = 0;
+        buildWorldChecks(s_worldRegions[s_worldSel].index + 1, s_worldChecks, &done);
+        for (int rank = 0; rank <= 3; rank++) {
+            for (const WorldCheck& m : s_worldChecks) {
+                if (dsc::tracker::marker_draw_rank(m.state) != rank) {
+                    continue;
+                }
+                const f32 sx = cx + (m.x - wcx) * sign * pxPerCm;
+                const f32 sy = cy + (m.z - wcz) * pxPerCm;
+                if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) {
+                    drawCheckMarker(sx, sy, m.state);
+                }
+            }
+        }
+        char label[96];
         const char* name = s_worldRegions[s_worldSel].name;
+        if (s_worldChecks.empty()) {
+            snprintf(label, sizeof(label), "%s", name);
+        } else {
+            snprintf(label, sizeof(label), "%s  %d/%d", name, done, (int)s_worldChecks.size());
+        }
+        name = label;
         if (name[0] != 0) {
-            constexpr f32 PLATE_W = 150.0f;
+            constexpr f32 PLATE_W = 190.0f;
             constexpr f32 PLATE_H = 24.0f;
             const f32 px0 = (x0 + x1) * 0.5f - PLATE_W * 0.5f;
             drawTabPlate(px0, y0 + 32.0f, PLATE_W, PLATE_H, true);
