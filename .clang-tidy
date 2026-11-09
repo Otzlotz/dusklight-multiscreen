@@ -28,4 +28,4 @@ Checks: >
   misc-unused-*,
   misc-definitions-in-headers
 # Our own headers only: not stb, aurora, the upstream dusk copies or the submodule.
-HeaderFilterRegex: 'dusklight-dualscreen-companion/src/(companion|guide|include/dusk/(companion|dualscreen|game_access|guide/))|dusklight-dualscreen-companion/src/[a-z_]+\.hpp'
+HeaderFilterRegex: 'dusklight-multiscreen/src/(multiscreen|guide|include/dusk/(multiscreen|game_access|guide/))|dusklight-multiscreen/src/[a-z_]+\.hpp'

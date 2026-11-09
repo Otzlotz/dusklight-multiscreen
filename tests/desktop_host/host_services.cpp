@@ -6,6 +6,9 @@
 #include "mods/svc/hook.h"
 #include "mods/svc/log.h"
 #include "mods/svc/net.h"
+#include "mods/svc/host.h"
+#include "mods/svc/save.h"
+#include "tracker/ap_checks_api.h"
 #include "tracker/tptracker_api.h"
 #include "mods/svc/ui.h"
 #include "mods/svc/window.h"
@@ -38,6 +41,11 @@ const UiService* svc_ui = nullptr;
 const HookService* svc_hook = nullptr;
 const NetService* svc_net = nullptr;
 const TpTrackerChecksService* svc_tptracker = nullptr;
+// Optional in the mod and absent here, as in a Dusklight without the Archipelago checks mod or
+// the save service: the tracker code must cope with both being NULL.
+const ApChecksService* svc_ap_checks = nullptr;
+const SaveService* svc_save = nullptr;
+const HostService* svc_host = nullptr;
 
 // The fake TPTracker service; installed into svc_tptracker by enable_fake_tptracker().
 const TpTrackerChecksService* s_fakeTptracker = nullptr;
@@ -835,6 +843,24 @@ void install_services(const Gpu& gpu, const std::filesystem::path& configFile) {
 
     // A stand-in for TPTracker's proposed checks service (tptracker_api.h): three checks in the
     // Forest Temple, one reachable, one not, one collected; installed only with --fake-tptracker.
+    // HostService: only data_dir, a private folder under the system temp directory.
+    static HostService hostSvc{};
+    hostSvc.header = SERVICE_HEADER(HostService, HOST_SERVICE_MAJOR, HOST_SERVICE_MINOR);
+    hostSvc.data_dir = [](ModContext*, const char** out) -> ModResult {
+        static const std::string dir = [] {
+            const auto p = std::filesystem::temp_directory_path() / "desktop_host_data";
+            std::error_code ec;
+            std::filesystem::create_directories(p, ec);
+            return p.string();
+        }();
+        if (out == nullptr) {
+            return MOD_INVALID_ARGUMENT;
+        }
+        *out = dir.c_str();
+        return MOD_OK;
+    };
+    svc_host = &hostSvc;
+
     static TpTrackerChecksService tp{};
     tp.header = SERVICE_HEADER(TpTrackerChecksService, TPTRACKER_CHECKS_SERVICE_MAJOR,
         TPTRACKER_CHECKS_SERVICE_MINOR);

@@ -18,7 +18,7 @@ the render callback records into a frame encoder that is submitted and presented
 would.
 
 The test picture is rendered at exactly the size the dashboard would be
-(`dsc::layout::aux_canvas`, shared with `dualscreen.cpp`), so windows whose shape the dashboard
+(`dsc::layout::aux_canvas`, shared with `multiscreen_display.cpp`), so windows whose shape the dashboard
 cannot follow are letterboxed here just as they are in the game.
 
 Where the companion dashboard would draw, `main.cpp` draws a test pattern instead: red, green,
@@ -52,8 +52,8 @@ python3 tests/desktop_host/selftest.py build-host/desktop_host --screenshots sho
 7. in a window too wide for the dashboard's canvas (2400x600) the picture is letterboxed, a
    click lands where the picture is drawn (not where it would be if it filled the window), the
    marker appears under the mouse, and clicks on the black bars are ignored (UI size *Fit window*);
-   with the default *Normal* the same window gets a wider layout instead of bars, a bigger window
-   gets proportionally more layout units, and *Extra large* gives fewer, bigger ones
+   with the default *Normal* the same window gets a wider layout instead of bars, a taller window
+   draws the 448-unit layout bigger, and *Roomy* gives the same window smaller units and more room
 8. moving and resizing are saved, and a second run reopens the window where it was left
 9. turning on *Borderless window* recreates the window, which keeps drawing in the same place
 10. switching the window off and on works; the close button turns it off without ending the game

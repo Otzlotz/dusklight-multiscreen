@@ -5,17 +5,19 @@
 #include <cstddef>
 #include <cstdint>
 
-// Desktop counterpart of jni_bridge: the second screen is a WindowService window the user drags
-// onto another monitor, and the mouse stands in for touch. Not built on Android.
+// The second screen is a WindowService window the user drags
+// onto another monitor, and the mouse stands in for touch.
 namespace dsc::desktop {
 
 struct TouchEvent {
-    int action;     // 0 down, 1 move, 2 up (same codes as the Android bridge), or kWheel
+    int action;     // 0 down, 1 move, 2 up, or kWheel / kPinch
     float u;        // 0..1 across the picture as drawn (not the window: it can be letterboxed)
     float v;
     float notches;  // kWheel only: wheel notches, positive away from the user
 };
 inline constexpr int kWheel = 4;
+// Two-finger pinch: `notches` carries the zoom factor since the last event (>1 spreads).
+inline constexpr int kPinch = 5;
 
 // Game thread, from mod_initialize: registers the window config vars and opens the window if
 // enabled. Returns false only on hard failure.

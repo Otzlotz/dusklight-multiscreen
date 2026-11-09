@@ -1,62 +1,54 @@
-# Dusklight Dual Screen Companion
+# Dusklight Multiscreen
 
-> **Note:** this mod was developed with the help of Claude (Anthropic's AI assistant): the port of
-> the fork's companion code, the hook layer and the Android plumbing were written with it and
-> verified on hardware.
+> **Note:** this mod was developed with the help of Claude (Anthropic's AI assistant).
 
-A [Dusklight](https://github.com/TwilitRealm/dusklight) mod that puts a companion dashboard on the
-second screen of dual-screen Android handhelds (developed and tested on the AYN Thor): HUD status strip, hearts,
-button cluster, interactive map (pan/pinch), items, quest and collection pages, an offline walkthrough
-reader with an in-app browser to fetch guides, touch item buttons, warp and transform buttons, screen
+A [Dusklight](https://github.com/TwilitRealm/dusklight) mod that puts a companion dashboard in a
+second window for a second monitor on Windows, macOS and Linux, in the spirit of the Wii U GamePad
+in *Twilight Princess HD*: HUD status strip, hearts, button cluster, interactive map (pan, wheel,
+pinch, zoom buttons, whole-world view), items, quest and collection pages, an offline walkthrough
+reader, touch/mouse item buttons, warp and transform buttons, randomizer checks on the map, screen
 dimming in step with the main screen.
 
-It is a port of the dual-screen companion from the [igawa6/dusklight](https://github.com/igawa6/dusklight)
-fork into a **pure mod**: no changes to Dusklight itself. The fork's game-source edits are replaced by
-HookService hooks, its aurora aux window by a GfxService present target on an `android.app.Presentation`,
-and its Java by a DEX that the mod loads at runtime.
-
-**Desktop (experimental):** on Windows, macOS and Linux the second screen is a window you drag onto
-another monitor, in the spirit of the Wii U GamePad in *Twilight Princess HD*. The mouse stands in for
-touch (click = tap, drag = pan, wheel = zoom). See [Desktop](#desktop) below.
+**This is the desktop continuation of an Android mod.** Dusklight Multiscreen is built on the
+groundwork and inspiration of the
+[Dual Screen Companion](https://github.com/SiggeMcKvack/dusklight-dualscreen-companion) by
+SiggeMcKvack, a port of the dual-screen companion from the
+[igawa6/dusklight](https://github.com/igawa6/dusklight) fork into a **pure mod** (no changes to
+Dusklight itself) for dual-screen Android handhelds such as the AYN Thor. That mod is what to use
+on Android; this one is desktop only and does not build for Android or iOS.
 
 ## Requirements
 
-- Dusklight **v2.0.1** installed on the device (the hooks are matched to that release's binary).
-- A dual-screen Android device whose second screen is a normal secondary display (as on the Thor).
-  The dashboard lays itself out from the second screen's aspect ratio and renders at its native
-  resolution (clamped to 320–2048 px per side); only the Thor's 8:7 panel has been tested.
-- To build: Android SDK (a `build-tools` with `d8`, a `platforms/android-*`), NDK r27, a JDK 17, CMake ≥ 3.25, Ninja.
+- Dusklight **v2.0.1** (the hooks are matched to that release's binary).
+- A second monitor, or any space to put a second window. The dashboard lays itself out from the
+  window's aspect ratio.
+- To build: a C++20 compiler, CMake >= 3.25, Ninja. No Android SDK or JDK.
 
 ## Building
 
 ```bash
 git clone --recurse-submodules=extern/dusklight <this repo>
-cd dusklight-dualscreen-companion
+cd dusklight-multiscreen
 git -C extern/dusklight submodule update --init extern/aurora   # Dawn header provider
-export ANDROID_HOME=~/Library/Android/sdk
-cmake -S . -B build -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build
-# -> build/mods/dev.siggemckvack.dualscreen_companion.dusk
+# -> build/mods/com.otzlotz.dusklight_multiscreen.dusk
 ```
 
-The SDK downloads a link stub for the game binary automatically. Install the `.dusk` by copying it
-into Dusklight's `mods/` folder (with a shared data folder: `adb push build/mods/dev.siggemckvack.dualscreen_companion.dusk
-/sdcard/Dusklight/mods/`) and enable it in the Mods panel.
+The SDK downloads a link stub for the game binary automatically. Copy the `.dusk` into Dusklight's
+`mods/` folder (Linux: `~/.local/share/TwilitRealm/Dusklight/mods`) and enable it in the Mods
+panel.
 
 ## Desktop
-
-Build as above without the Android toolchain (`cmake -S . -B build -G Ninja && cmake --build build`;
-no Android SDK or JDK needed) and copy the `.dusk` into Dusklight's `mods/` folder.
 
 - A window titled *Dusklight - Second Screen* opens. Drag it onto your second monitor and size it;
   position and size are remembered. *Borderless window* in the Mods panel removes the title bar.
 - Closing the window turns the second screen off and puts the HUD back on the main screen; turn it
   back on with *Second screen window* in the Mods panel.
-- The dashboard lays itself out from the window's aspect ratio, like it does for the Thor's panel.
+- The dashboard lays itself out from the window's aspect ratio.
 - Mouse: click = tap, drag = pan or scroll, wheel = zoom the map or scroll the list under the
-  pointer. The map also has - / + buttons beside Reset.
+  pointer. The map also has - / + buttons beside Reset. On a touch screen, two fingers pinch-zoom
+  the map.
 - **Map: Area / World.** In the field, the switch top-right of the map shows either the local area
   map or the whole world map: the pause map's region pictures, unvisited regions dimmed, with a
   marker where you are. Zoom, pan and Reset work on both. Tap a region to glide onto it and see
@@ -65,17 +57,17 @@ no Android SDK or JDK needed) and copy the `.dusk` into Dusklight's `mods/` fold
 - The window never takes keyboard focus, so clicking it does not pause the game ("Pause on focus
   lost") or take keys away from it.
 
-How it differs from Android (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
+How the window works (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
 
-- `WindowService` + `register_window_present_target` replace the Presentation, the DEX and
-  `jni_bridge.cpp`; `present.cpp` blits into the window the same way it blits into the panel.
-- **UI size** (Mods panel): *Small*, *Normal* (default), *Large* and *Extra large* keep the
-  dashboard's buttons and text at a fixed size and let a bigger window give the layout more room:
-  header, tabs and the side column stay put, the content area (map, items, pages) grows. The
-  picture always has the window's shape, so there are no black bars. Sizes follow the monitor's
-  scaling (200% on a 4K screen looks like 100% on a 1080p one). *Fit window* is the handheld
-  behaviour: a fixed 448-unit-tall layout zoomed to the window, letterboxed if the shape is
-  outside what it can follow. The rule lives in `src/canvas_layout.hpp`; Android is unchanged.
+- `WindowService` + `register_window_present_target` give the window; `present.cpp` blits the
+  dashboard into it with a letterbox fit and a dim.
+- **UI size** (Mods panel): *Normal* (default) draws the 448-unit-tall layout at the window's
+  full height, so buttons and text grow with the window and nothing overlaps beyond what the
+  layout was designed for; a wider window gives the content area (map, items, pages) more room.
+  *Compact* and *Roomy* shrink the elements to give the content more room. The picture always has
+  the window's shape, so there are no black bars. *Fit window* keeps the handheld behaviour of
+  the original: the whole dashboard zoomed to the window, letterboxed if the shape is outside
+  what it can follow. The rule lives in `src/canvas_layout.hpp`.
 - Clicks are mapped through the same fit the picture is drawn with (`canvas_layout.hpp`, shared
   by `present.cpp` and the mouse code), so they land where things are drawn; clicks on black bars
   are ignored.
@@ -86,10 +78,10 @@ How it differs from Android (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
   `WindowService` reports no pointer events; the window is made non-focusable the same way
   (`SDL_SetWindowFocusable`). Every SDL function used is present in the v2.0.1 Linux binary; if
   one cannot be resolved the window still works, it just takes no clicks or can take focus.
-- Not available yet: the in-app guide browser (guides still import from `guides/import`), haptics,
-  battery display.
-- Not yet tested on real hardware or against a desktop Dusklight build: the hooks were matched to
-  the Android binary of v2.0.1.
+- Not available: the in-app guide browser the Android mod has (guides import from
+  `guides/import`), haptics, battery display.
+- The hooks were matched to the v2.0.1 binary and the window has been run on Linux with it; the
+  Windows and macOS paths are untested.
 
 ### Testing the desktop path
 
@@ -107,7 +99,7 @@ before `mods_init`), so the in-game half needs your own disc image. One command 
 with a throwaway data folder, only this mod, and `--stage F_SP103` (straight into Ordon Village):
 
 ```sh
-scripts/ingame_check.sh path/to/dusklight build/mods/dev.siggemckvack.dualscreen_companion.dusk \
+scripts/ingame_check.sh path/to/dusklight build/mods/com.otzlotz.dusklight_multiscreen.dusk \
     path/to/game.rvz            # add --headless to run on Xvfb, --keep to keep playing
 ```
 
@@ -124,13 +116,14 @@ cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir b
 
 ## Settings (Mods panel)
 
-- **Layout** — *Wii U style* (whole HUD on the bottom screen) or *3DS style* (hearts and A/B stay on
-  the main screen, the bottom screen becomes a control surface).
-- **Haptic feedback** (Android), **FPS counter on bottom screen**, **Walkthrough guide** (+ *Get a
-  guide* opens the in-app browser, Android only).
-- **Keep HUD on main screen** — leave the game's own HUD on the main screen as without this mod
-  (for HUD mods such as Twilight HD); the second screen still shows everything.
-- Desktop only: **Second screen window**, **Borderless window**, **UI size**.
+- **Layout** — *Wii U style* (whole HUD on the bottom screen) or *3DS style* (hearts and A/B are
+  left to the main window, the bottom screen becomes a control surface).
+- **HUD on main window** — *Hide all* (the whole HUD on the second screen, Wii U style), *Hearts
+  and buttons only* (hearts and A/B stay on the main window and nothing else of the HUD does; the
+  default) or *Show all* (the game's own HUD untouched as without this mod, for HUD mods such
+  as Twilight HD; the second screen still shows everything).
+- **FPS counter on bottom screen**, **Walkthrough guide**.
+- **Second screen window**, **Borderless window**, **UI size**.
 
 ## Randomizer checks on the map (Dusklight Item Tracker)
 
@@ -156,6 +149,22 @@ How it works (`src/tracker/`):
 - `tracker_protocol.cpp` (HTTP parsing, the JSON, the keys) has unit tests; the desktop self-test
   runs the client against a fake tracker. Not yet checked against the real tracker in the game.
 
+### Without any tracker running: TPTracker's data
+
+If TPTracker is installed and no Item Tracker is answering, the map reads TPTracker's bundled
+`res/catalogue.json` and `res/positions.json` straight from its `.dusk` in the mods folder
+(`src/tracker/zip_read.cpp`, `tptracker_data.cpp`). Every check of the stage is marked, **gold**
+while open and **small grey** once collected, from the save's chest, item, switch and event
+flags. The data does not depend on the seed, so it works the same with the Dusklight Randomizer
+and with Archipelago. Checks inside a building or cave are shown at its entrance in the
+overworld. There is no reachability from this source (that needs the service below), and the
+positions have not been checked against the real game yet.
+
+With the Dusklight Archipelago mod installed, and once it exports the checks service
+([`integrations/archipelago/`](integrations/archipelago/README.md), a small patch for that mod),
+the same markers also show **dark grey** for checks not in logic yet, from the mod's own tracker
+logic. The companion never copies that logic; without the export nothing changes.
+
 ### With reachability: TPTracker
 
 [TPTracker](https://github.com/mtrevor2/TP_Tracker) (mikey022, also in the mod installer) works out
@@ -167,29 +176,23 @@ exports it, the map shows **gold** for reachable, **pale gold** for unknown, **d
 reachable yet and **small grey** for collected, and prefers it over the Item Tracker. Until then
 nothing changes.
 
-## Upstream issues (SiggeMcKvack/dusklight-dualscreen-companion)
+## Issues from the original Dual Screen Companion (SiggeMcKvack/dusklight-dualscreen-companion)
 
 | Issue | Status here |
 |---|---|
 | #1 real item slots for I/II | Slot I was already fixed upstream (v0.1.3). Slot II stays the X/Y exchange: its natural button bit is B, which the game uses. |
 | #2 guide marker jumps to the wrong chapter | Fixed: the story progress sets the chapter range, the place only picks within it (`src/guide/progress.hpp`, unit-tested with the reported cases). |
 | #3 Midna button fires the Z item when Call Midna is moved | Fixed: with Call Midna bound, the button presses that action (`midna_bind` in `src/hooks.cpp`). |
-| #3 option to keep the HUD on the main screen | Added: *Keep HUD on main screen*. |
+| #3 option to keep the HUD on the main screen | Added: *Show all* in *HUD on main window*. |
 | #3 the Z item shows on slot I with Twilight HD | Both mods use save slot index 2 for a third item button, so slot I *is* Twilight HD's Z slot. Twilight HD only detects a companion compiled into the game (igawa6's fork), not this mod, so it cannot hand the slot over. Open. |
 | #3 missing A/B/Z graphics with Twilight HD in the Wii U layout | Not reproduced (needs the game and Twilight HD). Open. |
 
 
 ## How it works
 
-- `src/jni_bridge.cpp` — obtains a `JavaVM` through `SDL_GetAndroidJNIEnv` (resolved from the symbol
-  manifest; falls back to hooking SDL's `Java_*` entry points), loads the embedded DEX with
-  `InMemoryDexClassLoader`, binds natives with `RegisterNatives`.
-- `java/` — `Presentation` on the secondary display hosting a `SurfaceView` (non-focusable so the
-  gamepad stays with the game), touch/pinch forwarding, battery, display hot-plug.
-- `src/present.cpp` — `WGPUSurface` from the `ANativeWindow`, registered as a GfxService present target;
-  aspect-fit blit with the dim as a blend constant. Surface loss blocks `surfaceDestroyed` until the
-  swapchain is dropped (presenting to a dead surface is a fatal device loss).
-- `src/companion/` — the fork's companion sources, ported; `dualscreen.cpp` renders the dashboard into a
+- `src/present.cpp` — the window's `WGPUSurface`, registered as a GfxService present target;
+  aspect-fit blit with the dim as a blend constant.
+- `src/multiscreen/` — the fork's companion sources, ported; `multiscreen_display.cpp` renders the dashboard into a
   GfxService offscreen pass from the `FRAME_BEFORE_HUD` / `FRAME_AFTER_HUD` stage hooks.
 - `src/include/dusk/game_access.h` + `src/game_access.cpp` — the fork's added game-class accessors on
   data-free "access" subclasses (`ga::cast(x)->method()`).
@@ -199,9 +202,8 @@ nothing changes.
 
 ## Differences from the fork
 
-- **No swap-screens** (needs a launcher Activity). The guide reader and its in-app browser are
-  ported; the import worker does not fetch images over HTTP (the browser hands them over when it
-  saves a page).
+- **No swap-screens.** The guide reader is ported without its in-app browser; the import worker
+  does not fetch images over HTTP.
 - **Slot I is a real item button; slot II is routed through Y.** Slot I uses save select index 2,
   whose button bit (`BTN_Z`) no item code reads, so the mod injects it after the pad is sampled and
   teaches the small item-button functions in `daAlink_c` about index 2 — the item equips, holds and
@@ -217,4 +219,38 @@ nothing changes.
 
 ## License
 
-CC0, like Dusklight and the fork it is ported from. The companion code is igawa6's work.
+CC0 (public domain, see `LICENSE.md`), like Dusklight, the original Dual Screen Companion and the
+fork it came from, so the whole source is open as Dusklight mods are required to be. The companion
+code this mod grew from is igawa6's and SiggeMcKvack's work; the additions here (desktop window,
+world map, randomizer checks, pinch input) are Otzlotz's, written with Claude.
+
+## Credits
+
+- **igawa6**: the original dual-screen companion in a fork of Dusklight.
+- **SiggeMcKvack**: the port of it to a pure Dusklight mod, the Android version and the guide
+  reader ([dusklight-dualscreen-companion](https://github.com/SiggeMcKvack/dusklight-dualscreen-companion)).
+- **Otzlotz**: Dusklight Multiscreen, the continuation.
+- [OTPR26/twilight-hd-hud](https://github.com/OTPR26/twilight-hd-hud) for the third item slot idea;
+  TPTracker (mikey022) and the Dusklight Archipelago mod (NoahsMaximum) for the integrations above.
+
+## Second-screen view options
+
+- **World map**: tap a region to zoom into it; each loading zone in it (Hyrule Field, Temple of
+  Time, ...) shows its collected/total randomizer checks (needs TPTracker's data). Tap another
+  region to switch, tap the selected one or empty space to go back. The name plate shows the
+  region's tally. Checks of stages that are not loaded are placed by their raw stage position, so
+  a zone's label can sit slightly off.
+- **Wii U layout**: World / Area, the context button (Warp, Floor, ...) and the transform button
+  are stacked in a column left of the window, a third of its height each.
+- Zoom (pinch, wheel) keeps the point under your fingers or cursor fixed.
+- **TPTracker check guide**: with TPTracker installed, its bundled collection guide (how to reach
+  every check, adapted from Gleed's Tracker, MIT) is queued for the walkthrough reader as
+  "TPTracker Check Guide", one section per area or dungeon. It is written once to the guide
+  import folder (`tptracker-check-guide.html`); delete it from `import/done` to regenerate.
+- **Only the checks your seed randomizes**: the Dusklight Randomizer's `settings.yaml` switches
+  groups off (Golden Bugs, Sky Characters, Gifts From NPCs, Shop Items, Hidden Skills, Hidden
+  Rupees, Freestanding Rupees, Poe Souls); those checks are vanilla and are not marked on the maps.
+  Hint signs are never marked. The settings are those of the seed the loaded save slot was
+  started with (the randomizer's per-slot seed name, then that seed's Anti-Spoiler Log); without
+  that, the last generated seed's `settings.yaml`. Loading another slot re-reads them. Not used
+  when the Archipelago mod is installed (its own logic decides).

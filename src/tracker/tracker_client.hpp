@@ -20,6 +20,7 @@ void shutdown();
 // The Mods-panel switch and the tracker's port (it is configurable there too).
 void set_enabled(bool enabled);
 void set_port(int port);
+bool enabled();
 
 // True once the places have been received from a running tracker.
 bool available();

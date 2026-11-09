@@ -4,7 +4,7 @@
 // unchanged. This file plays the part of the game's frame loop and of the companion dashboard:
 // instead of the dashboard it renders a test pattern at the canvas size the mod reports, with a
 // marker wherever the mouse last tapped, and hands it to present::push_frame exactly like
-// dualscreen.cpp does. So what appears in the window is the real presentation path; only the
+// multiscreen_display.cpp does. So what appears in the window is the real presentation path; only the
 // picture is synthetic.
 //
 // It also opens a stand-in for the game's main window (top-left, 640x360, empty), because the
@@ -51,7 +51,7 @@
 
 extern int g_hostErrors;
 
-// ---- the two dualscreen.cpp entry points the desktop window calls ----
+// ---- the two multiscreen_display.cpp entry points the desktop window calls ----
 namespace {
 uint32_t g_surfaceW = 0;
 uint32_t g_surfaceH = 0;
@@ -91,7 +91,7 @@ struct ScheduledSet {
     std::string value;
 };
 
-// Stand-in for the companion canvas: a texture the size dualscreen.cpp would use.
+// Stand-in for the companion canvas: a texture the size multiscreen_display.cpp would use.
 struct Canvas {
     WGPUTexture texture = nullptr;
     WGPUTextureView view = nullptr;
@@ -116,7 +116,7 @@ void release_canvas(Canvas& canvas) {
 }
 
 void update_canvas(const host::Gpu& gpu, Canvas& canvas) {
-    // Exactly the texture size dualscreen.cpp renders the dashboard at (608x448 is the game's
+    // Exactly the texture size multiscreen_display.cpp renders the dashboard at (608x448 is the game's
     // framebuffer on PC). It does not always match the window's aspect, and then present.cpp
     // letterboxes it: the case touch input has to get right.
     const dsc::layout::AuxCanvas aux = g_layoutUnitPx > 0.0f
@@ -357,7 +357,7 @@ int main(int argc, char** argv) {
         }
         pump_input(canvas);
 
-        // The companion's frame (dualscreen.cpp endHudCapture): draw, then hand to present.
+        // The companion's frame (multiscreen_display.cpp endHudCapture): draw, then hand to present.
         if (dsc::present::has_target() && g_surfaceW != 0 && g_surfaceH != 0) {
             update_canvas(gpu, canvas);
             dsc::present::push_frame(canvas.view, canvas.width, canvas.height, 0.0f);

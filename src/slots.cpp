@@ -1,6 +1,6 @@
 #include "slots.hpp"
 
-#include "dusk/companion.h"
+#include "dusk/multiscreen.h"
 
 #include "d/d_com_inf_game.h"
 #include "d/d_item.h"

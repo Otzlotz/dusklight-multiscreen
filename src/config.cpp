@@ -1,9 +1,7 @@
 #include "config.hpp"
-#ifndef __ANDROID__
 #include "desktop_window.hpp"
-#endif
 
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen_display.h"
 #include "tracker/tracker_client.hpp"
 #include "dusk/settings.h"
 #include "dusk/guide/browser.hpp"
@@ -16,15 +14,19 @@
 namespace dsc::config {
 namespace {
 
-ConfigVarHandle g_hudMode = 0;
 ConfigVarHandle g_haptics = 0;
 ConfigVarHandle g_fpsOnCompanion = 0;
 ConfigVarHandle g_guideEnabled = 0;
-ConfigVarHandle g_keepMainHud = 0;
+ConfigVarHandle g_hudMode = 0;
+ConfigVarHandle g_mainHud = 0;
 ConfigVarHandle g_trackerChecks = 0;
 ConfigVarHandle g_trackerPort = 0;
 
-const char* const kHudModes[] = {"Wii U style (HUD on bottom)", "3DS style (hearts + A/B on top)"};
+const char* const kLayouts[] = {"Wii U style (HUD on bottom)", "3DS style (hearts + A/B on top)"};
+// Main-window HUD levels; the order is the stored value.
+const char* const kMainHudLevels[] = {"Hide all", "Hearts and buttons only", "Show all"};
+constexpr int64_t kMainHudHearts = 1;
+constexpr int64_t kMainHudShowAll = 2;
 
 // Pull every var into the in-memory settings the ported companion code reads.
 void sync_from_config() {
@@ -34,14 +36,15 @@ void sync_from_config() {
     if (svc_config->get_int(mod_ctx, g_hudMode, &i) == MOD_OK) {
         s.game.dualScreenHudMode.setValue(i == 0 ? kDualHudCinematic : kDualHudFunctional);
     }
+    if (svc_config->get_int(mod_ctx, g_mainHud, &i) == MOD_OK) {
+        dusk::dualscreen::setMainHudKept(i == kMainHudShowAll);
+        dusk::dualscreen::setMainHudHeartsOnly(i == kMainHudHearts);
+    }
     if (svc_config->get_bool(mod_ctx, g_haptics, &b) == MOD_OK) {
         s.game.dualScreenHaptics.setValue(b);
     }
     if (svc_config->get_bool(mod_ctx, g_guideEnabled, &b) == MOD_OK) {
         s.game.guideEnabled.setValue(b);
-    }
-    if (svc_config->get_bool(mod_ctx, g_keepMainHud, &b) == MOD_OK) {
-        dusk::dualscreen::setMainHudKept(b);
     }
     if (svc_config->get_bool(mod_ctx, g_trackerChecks, &b) == MOD_OK) {
         dsc::tracker::set_enabled(b);
@@ -79,7 +82,7 @@ bool register_int(const char* name, int64_t def, ConfigVarHandle& out) {
 }
 
 ModResult add_bound(UiElementHandle panel, UiControlKind kind, const char* label, const char* help,
-    ConfigVarHandle var) {
+    ConfigVarHandle var, const char* const* options = nullptr, size_t optionCount = 0) {
     UiControlDesc control = UI_CONTROL_DESC_INIT;
     control.kind = kind;
     control.label = label;
@@ -87,8 +90,8 @@ ModResult add_bound(UiElementHandle panel, UiControlKind kind, const char* label
     control.binding = UI_BINDING_CONFIG_VAR;
     control.config_var = var;
     if (kind == UI_CONTROL_DROPDOWN) {
-        control.options = kHudModes;
-        control.option_count = 2;
+        control.options = options;
+        control.option_count = optionCount;
     }
     return svc_ui->pane_add_control(mod_ctx, panel, &control, nullptr);
 }
@@ -105,19 +108,24 @@ bool browser_disabled(ModContext*, void*) {
 
 ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
     ModResult r = add_bound(panel, UI_CONTROL_DROPDOWN, "Layout",
-        "Wii U style moves the whole HUD to the bottom screen. 3DS style keeps hearts and the "
-        "A/B buttons on the main screen and turns the bottom screen into a control surface.",
-        g_hudMode);
+        "Wii U style puts the whole HUD on the second screen. 3DS style leaves hearts and the "
+        "A/B buttons to the main window and turns the second screen into a control surface "
+        "(pair it with the main window showing at least those).",
+        g_hudMode, kLayouts, std::size(kLayouts));
     if (r != MOD_OK) {
         return r;
     }
-#ifdef __ANDROID__
-    r = add_bound(panel, UI_CONTROL_TOGGLE, "Haptic feedback",
-        "Rumble on bottom-screen button presses.", g_haptics);
-#else
+    r = add_bound(panel, UI_CONTROL_DROPDOWN, "HUD on main window",
+        "Hide all moves the whole HUD to the second screen. Hearts and buttons only keeps the "
+        "hearts and the A/B buttons on the main window and nothing else. Show all leaves the "
+        "game's own HUD as if this mod were not installed (for HUD mods such as Twilight HD); "
+        "the second screen still shows everything.",
+        g_mainHud, kMainHudLevels, std::size(kMainHudLevels));
+    if (r != MOD_OK) {
+        return r;
+    }
     // Desktop: no device vibrator; the second screen is a window on another monitor.
     r = dsc::desktop::add_panel_controls(panel);
-#endif
     if (r != MOD_OK) {
         return r;
     }
@@ -142,13 +150,6 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
         if (r != MOD_OK) {
             return r;
         }
-    }
-    r = add_bound(panel, UI_CONTROL_TOGGLE, "Keep HUD on main screen",
-        "Leave the game's own HUD on the main screen as if this mod were not installed. The "
-        "second screen still shows everything. Use this with HUD mods such as Twilight HD.",
-        g_keepMainHud);
-    if (r != MOD_OK) {
-        return r;
     }
     r = add_bound(panel, UI_CONTROL_TOGGLE, "FPS counter on bottom screen",
         "Draw the frame-rate counter on the companion instead of the main screen.",
@@ -177,10 +178,9 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
 }  // namespace
 
 bool init() {
-    if (!register_int("hud_mode", 1, g_hudMode) || !register_bool("haptics", true, g_haptics) ||
+    if (!register_int("hud_mode", 1, g_hudMode) || !register_int("main_hud", kMainHudHearts, g_mainHud) || !register_bool("haptics", true, g_haptics) ||
         !register_bool("fps_on_companion", false, g_fpsOnCompanion) ||
         !register_bool("guide_enabled", true, g_guideEnabled) ||
-        !register_bool("keep_main_hud", false, g_keepMainHud) ||
         !register_bool("tracker_checks", true, g_trackerChecks) ||
         !register_int("tracker_port", dsc::tracker::kDefaultPort, g_trackerPort))
     {

@@ -45,7 +45,7 @@ for arg in "$@"; do
     esac
 done
 
-MOD_ID=dev.siggemckvack.dualscreen_companion
+MOD_ID=com.otzlotz.dusklight_multiscreen
 TITLE="Dusklight - Second Screen"
 WORK=$(mktemp -d -t dusk_ingame_XXXX)
 mkdir -p "$WORK/home" "$WORK/mods"

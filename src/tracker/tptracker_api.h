@@ -6,8 +6,8 @@
  * TPTracker (mikey022, com.mikey022.tp_randomizer_tracker, github.com/mtrevor2/TP_Tracker)
  * already works out, per check, where it is on the game's map and whether it can be reached with
  * the current items and seed settings; it draws that on the pause map and minimap. This service
- * lets another mod read the same answer, so a second screen (dev.siggemckvack.dualscreen_
- * companion) can show it too, without either mod knowing the other's internals.
+ * lets another mod read the same answer, so a second screen (com.otzlotz.dusklight_
+ * multiscreen) can show it too, without either mod knowing the other's internals.
  *
  * Status: a PROPOSAL. TPTracker does not export it yet; the companion imports it as optional and
  * simply shows nothing from TPTracker until it does. See integrations/tptracker/README.md for a

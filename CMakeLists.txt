@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(dualscreen_companion CXX)
+project(dusklight_multiscreen CXX)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -14,67 +14,14 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     endif ()
 endif ()
 
-# Desktop (Windows, macOS, Linux): the second screen is a WindowService window on another
-# monitor and needs no Java. iOS has neither a second display nor a desktop window.
-if (IOS)
-    message(STATUS "dualscreen_companion: not supported on iOS, skipping")
+# Desktop only (Windows, macOS, Linux): the second screen is a WindowService window on another
+# monitor. Android and iOS have no such window; the original Dual Screen Companion covers Android.
+if (IOS OR ANDROID)
+    message(STATUS "dusklight_multiscreen: desktop only, skipping")
     return()
 endif ()
 
-set(_platform_sources)
-if (ANDROID)
-# --- Android SDK tools (javac + d8 + android.jar) for the companion's Java classes ---
-set(_sdk "$ENV{ANDROID_HOME}")
-if (NOT _sdk)
-    set(_sdk "$ENV{ANDROID_SDK_ROOT}")
-endif ()
-if (NOT _sdk AND CMAKE_ANDROID_NDK)
-    get_filename_component(_sdk "${CMAKE_ANDROID_NDK}/../.." ABSOLUTE)
-endif ()
-file(GLOB _build_tools LIST_DIRECTORIES true "${_sdk}/build-tools/*")
-list(SORT _build_tools COMPARE NATURAL)
-list(GET _build_tools -1 _build_tools_dir)
-file(GLOB _platforms LIST_DIRECTORIES true "${_sdk}/platforms/android-*")
-list(SORT _platforms COMPARE NATURAL)
-list(GET _platforms -1 _platform_dir)
-set(_android_jar "${_platform_dir}/android.jar")
-if (NOT EXISTS "${_android_jar}")
-    message(FATAL_ERROR "dualscreen_companion: android.jar not found under ${_sdk}/platforms (set ANDROID_HOME)")
-endif ()
-find_program(DSC_JAVAC javac HINTS "$ENV{JAVA_HOME}/bin" REQUIRED)
-find_program(DSC_D8 NAMES d8 d8.bat HINTS "${_build_tools_dir}" REQUIRED)
-find_program(DSC_JAR jar HINTS "$ENV{JAVA_HOME}/bin" REQUIRED)
-
-file(GLOB _java_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/java/dev/siggemckvack/dualscreen/*.java")
-set(_classes_dir "${CMAKE_CURRENT_BINARY_DIR}/classes")
-set(_dex_dir "${CMAKE_CURRENT_BINARY_DIR}/dex")
-set(_dex_cpp "${CMAKE_CURRENT_BINARY_DIR}/companion_dex.cpp")
-
-add_custom_command(
-    OUTPUT "${_dex_dir}/classes.dex"
-    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_classes_dir}" "${_dex_dir}"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${_classes_dir}" "${_dex_dir}"
-    COMMAND "${DSC_JAVAC}" -source 17 -target 17 -Xlint:-options
-            -classpath "${_android_jar}" -d "${_classes_dir}" ${_java_sources}
-    COMMAND "${DSC_JAR}" cf "${_classes_dir}.jar" -C "${_classes_dir}" .
-    COMMAND "${DSC_D8}" --min-api 28 --lib "${_android_jar}" --output "${_dex_dir}"
-            "${_classes_dir}.jar"
-    DEPENDS ${_java_sources}
-    COMMENT "dualscreen_companion: compiling Java -> DEX"
-    VERBATIM)
-
-add_custom_command(
-    OUTPUT "${_dex_cpp}"
-    COMMAND "${CMAKE_COMMAND}"
-            "-DINPUT=${_dex_dir}/classes.dex" "-DOUTPUT=${_dex_cpp}" "-DSYMBOL=g_dualScreenDex"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedBinary.cmake"
-    DEPENDS "${_dex_dir}/classes.dex" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedBinary.cmake"
-    COMMENT "dualscreen_companion: embedding DEX"
-    VERBATIM)
-list(APPEND _platform_sources src/jni_bridge.cpp "${_dex_cpp}")
-else ()
-list(APPEND _platform_sources src/desktop_window.cpp src/desktop_mouse.cpp)
-endif ()
+set(_platform_sources src/desktop_window.cpp src/desktop_mouse.cpp)
 
 # The mod catalogue requires the native metadata (abi, service imports/exports) in mod.json.
 # symgen reads it from the built library and merges it into a generated copy of mod.json that
@@ -84,7 +31,7 @@ ensure_symgen(TRUE)
 set(_mod_json_generated "${CMAKE_CURRENT_BINARY_DIR}/mod.json")
 configure_file(mod.json "${_mod_json_generated}" COPYONLY)  # add_mod wants it to exist now
 
-add_mod(dev.siggemckvack.dualscreen_companion
+add_mod(com.otzlotz.dusklight_multiscreen
     FEATURES fmt game webgpu
     SOURCES
         src/mod.cpp
@@ -96,23 +43,27 @@ add_mod(dev.siggemckvack.dualscreen_companion
         src/tracker/tracker_protocol.cpp
         src/tracker/tracker_client.cpp
         src/tracker/tptracker_source.cpp
-        src/companion/dualscreen.cpp
-        src/companion/companion.cpp
-        src/companion/companion_collect.cpp
-        src/companion/companion_dmap.cpp
-        src/companion/companion_functional.cpp
-        src/companion/companion_gfx.cpp
-        src/companion/companion_guide.cpp
+        src/tracker/tptracker_data.cpp
+        src/tracker/tptracker_guide.cpp
+        src/tracker/seed_lookup.cpp
+        src/tracker/zip_read.cpp
+        src/multiscreen/multiscreen_display.cpp
+        src/multiscreen/multiscreen.cpp
+        src/multiscreen/multiscreen_collect.cpp
+        src/multiscreen/multiscreen_dmap.cpp
+        src/multiscreen/multiscreen_functional.cpp
+        src/multiscreen/multiscreen_gfx.cpp
+        src/multiscreen/multiscreen_guide.cpp
         src/guide/browser.cpp
         src/guide/convert.cpp
         src/guide/fetch.cpp
         src/guide/image.cpp
         src/guide/store.cpp
-        src/companion/companion_hud.cpp
-        src/companion/companion_icons.cpp
-        src/companion/companion_pages.cpp
-        src/companion/companion_strings.cpp
-        src/companion/companion_touch.cpp
+        src/multiscreen/multiscreen_hud.cpp
+        src/multiscreen/multiscreen_icons.cpp
+        src/multiscreen/multiscreen_pages.cpp
+        src/multiscreen/multiscreen_strings.cpp
+        src/multiscreen/multiscreen_touch.cpp
         ${_platform_sources}
     MOD_JSON "${_mod_json_generated}"
     RES_DIR  res
@@ -121,11 +72,11 @@ add_custom_command(
     OUTPUT "${_mod_json_generated}"
     COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/mod.json" "${_mod_json_generated}"
     COMMAND "${SYMGEN_EXE}" modmeta --update-json "${_mod_json_generated}"
-            "$<TARGET_FILE:dev.siggemckvack.dualscreen_companion>"
-    DEPENDS dev.siggemckvack.dualscreen_companion "${CMAKE_CURRENT_SOURCE_DIR}/mod.json" symgen
-    COMMENT "dualscreen_companion: merging native metadata into mod.json"
+            "$<TARGET_FILE:com.otzlotz.dusklight_multiscreen>"
+    DEPENDS com.otzlotz.dusklight_multiscreen "${CMAKE_CURRENT_SOURCE_DIR}/mod.json" symgen
+    COMMENT "dusklight_multiscreen: merging native metadata into mod.json"
     VERBATIM)
-target_include_directories(dev.siggemckvack.dualscreen_companion PRIVATE src/include)
+target_include_directories(com.otzlotz.dusklight_multiscreen PRIVATE src/include)
 
 # The guide store's index is JSON (header-only nlohmann_json, same version Dusklight uses).
 if (NOT TARGET nlohmann_json::nlohmann_json)
@@ -136,7 +87,4 @@ if (NOT TARGET nlohmann_json::nlohmann_json)
             DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
     FetchContent_MakeAvailable(nlohmann_json)
 endif ()
-target_link_libraries(dev.siggemckvack.dualscreen_companion PRIVATE nlohmann_json::nlohmann_json)
-if (ANDROID)
-    target_link_libraries(dev.siggemckvack.dualscreen_companion PRIVATE android log)
-endif ()
+target_link_libraries(com.otzlotz.dusklight_multiscreen PRIVATE nlohmann_json::nlohmann_json)

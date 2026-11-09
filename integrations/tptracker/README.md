@@ -2,7 +2,7 @@
 
 **For:** TPTracker (mikey022, `com.mikey022.tp_randomizer_tracker`,
 [github.com/mtrevor2/TP_Tracker](https://github.com/mtrevor2/TP_Tracker))
-**From:** the Dual Screen Companion (`dev.siggemckvack.dualscreen_companion`), which shows the
+**From:** Dusklight Multiscreen (`com.otzlotz.dusklight_multiscreen`), which shows the
 game's map on a second screen.
 
 TPTracker already knows, for every check, where it is on the map and whether it can be reached
@@ -112,7 +112,7 @@ Notes for the provider:
 ## On the companion's side
 
 - `src/tracker/tptracker_source.cpp` reads the service and turns entries into map markers.
-- `src/companion/companion_pages.cpp` (`currentStageMarkers`, `drawTrackerChecks`) draws them:
+- `src/multiscreen/multiscreen_pages.cpp` (`currentStageMarkers`, `drawTrackerChecks`) draws them:
   gold for reachable, pale gold for unknown, dark grey for not reachable yet, small grey for
   obtained.
 - `tests/desktop_host` runs the consumer against a stand-in service (three checks, three states).

@@ -2,7 +2,7 @@
 //
 // WindowService only reports window events (close, resize, move, focus), not pointer input, so
 // the mouse comes from SDL itself: SDL_AddEventWatch, resolved from the symbol manifest the same
-// way jni_bridge resolves SDL_GetAndroidJNIEnv. The event layouts below mirror SDL3's public
+// way the original Android mod resolved SDL_GetAndroidJNIEnv. The event layouts below mirror SDL3's public
 // headers (SDL_events.h); they are part of SDL's stable ABI.
 //
 // TODO: replace with pointer events on WindowService once the SDK has them.
@@ -26,6 +26,10 @@ constexpr uint32_t kEventMouseMotion = 0x400;
 constexpr uint32_t kEventMouseButtonDown = 0x401;
 constexpr uint32_t kEventMouseButtonUp = 0x402;
 constexpr uint32_t kEventMouseWheel = 0x403;
+constexpr uint32_t kEventFingerDown = 0x700;
+constexpr uint32_t kEventFingerUp = 0x701;
+constexpr uint32_t kEventFingerMotion = 0x702;
+constexpr uint32_t kEventFingerCanceled = 0x703;
 constexpr uint8_t kButtonLeft = 1;
 constexpr uint32_t kButtonLeftMask = 1u << (kButtonLeft - 1);
 constexpr uint32_t kWheelFlipped = 1;
@@ -66,6 +70,22 @@ struct SdlWheel {
     float mouse_y;
 };
 
+// SDL_TouchFingerEvent: x and y are 0..1 across the window. It has no SdlCommon: the window id
+// comes after the floats.
+struct SdlFinger {
+    uint32_t type;
+    uint32_t reserved;
+    uint64_t timestamp;
+    uint64_t touchId;
+    uint64_t fingerId;
+    float x;
+    float y;
+    float dx;
+    float dy;
+    float pressure;
+    uint32_t windowID;
+};
+
 using EventFilter = bool (*)(void* userdata, void* event);
 using AddEventWatchFn = bool (*)(EventFilter filter, void* userdata);
 using RemoveEventWatchFn = void (*)(EventFilter filter, void* userdata);
@@ -90,6 +110,17 @@ uint32_t s_targetId = 0;  // cached SDL window id once the title matched
 float s_width = 0.0f;
 float s_height = 0.0f;
 bool s_dragging = false;
+// Two-finger pinch: touch screens also send the first finger as a mouse (SDL's touch-to-mouse),
+// so a pinch cancels that press and ignores the mouse until every finger is up.
+struct Finger {
+    uint64_t id;
+    float x;  // window points
+    float y;
+};
+Finger s_fingers[2];
+size_t s_fingerCount = 0;
+bool s_pinching = false;
+float s_pinchDist = 0.0f;
 // Raw events: the mouse position in window points and the window's size at that moment. They
 // are turned into picture coordinates in drain(), on the game thread, where the size of the
 // picture on screen is known.
@@ -147,21 +178,91 @@ void push(int action, float x, float y, float notches = 0.0f) {
     if (action == kWheel && s_queued > 0 && s_queue[s_queued - 1].action == kWheel) {
         notches += s_queue[--s_queued].notches;  // coalesce: a fast spin is one larger step
     }
+    if (action == kPinch && s_queued > 0 && s_queue[s_queued - 1].action == kPinch) {
+        notches *= s_queue[--s_queued].notches;  // factors multiply
+    }
     if (s_queued == kQueueSize) {
         return;
     }
     s_queue[s_queued++] = RawEvent{action, x, y, s_width, s_height, notches};
 }
 
+float finger_distance() {
+    const float dx = s_fingers[0].x - s_fingers[1].x;
+    const float dy = s_fingers[0].y - s_fingers[1].y;
+    return std::sqrt(dx * dx + dy * dy);
+}
+
+void on_finger(void* raw) {
+    SdlFinger e;
+    std::memcpy(&e, raw, sizeof(e));
+    std::lock_guard lock(s_mutex);
+    if (!is_target(e.windowID)) {
+        return;
+    }
+    const float x = e.x * s_width;
+    const float y = e.y * s_height;
+    size_t at = s_fingerCount;
+    for (size_t i = 0; i < s_fingerCount; ++i) {
+        if (s_fingers[i].id == e.fingerId) {
+            at = i;
+        }
+    }
+    switch (e.type) {
+    case kEventFingerDown:
+        if (at == s_fingerCount && s_fingerCount < 2) {
+            s_fingers[s_fingerCount++] = Finger{e.fingerId, x, y};
+            if (s_fingerCount == 2) {
+                s_pinching = true;
+                s_pinchDist = finger_distance();
+                if (s_dragging) {
+                    s_dragging = false;
+                    push(3, 0.0f, 0.0f);  // drop the one-finger press: no tap, no pan
+                }
+            }
+        }
+        break;
+    case kEventFingerMotion:
+        if (at < s_fingerCount) {
+            s_fingers[at].x = x;
+            s_fingers[at].y = y;
+            if (s_pinching && s_fingerCount == 2) {
+                const float d = finger_distance();
+                if (s_pinchDist > 1.0f && d > 1.0f) {
+                    push(kPinch, (s_fingers[0].x + s_fingers[1].x) * 0.5f,
+                        (s_fingers[0].y + s_fingers[1].y) * 0.5f, d / s_pinchDist);
+                    s_pinchDist = d;
+                }
+            }
+        }
+        break;
+    default:  // up, canceled
+        if (at < s_fingerCount) {
+            s_fingers[at] = s_fingers[--s_fingerCount];
+        }
+        if (s_fingerCount == 0) {
+            s_pinching = false;
+        }
+        break;
+    }
+}
+
 bool on_event(void*, void* raw) {
     SdlCommon common;
     std::memcpy(&common, raw, sizeof(common));
+    if (common.type >= kEventFingerDown && common.type <= kEventFingerCanceled) {
+        on_finger(raw);
+        return true;
+    }
     if (common.type < kEventMouseMotion || common.type > kEventMouseWheel) {
         return true;
     }
     std::lock_guard lock(s_mutex);
     if (!is_target(common.windowID)) {
         return true;
+    }
+    if (s_pinching && common.type != kEventMouseWheel) {
+        return true;  // the fingers own the gesture
     }
     switch (common.type) {
     case kEventMouseMotion: {
@@ -256,6 +357,8 @@ void uninstall() {
     s_targetId = 0;
     s_queued = 0;
     s_dragging = false;
+    s_fingerCount = 0;
+    s_pinching = false;
 }
 
 void set_target(const char* title, uint32_t width, uint32_t height) {
@@ -265,6 +368,8 @@ void set_target(const char* title, uint32_t width, uint32_t height) {
         s_targetTitle = next;
         s_targetId = 0;  // a recreated window gets a new SDL id
         s_dragging = false;
+        s_fingerCount = 0;
+        s_pinching = false;
     }
     s_width = static_cast<float>(width);
     s_height = static_cast<float>(height);
@@ -294,6 +399,15 @@ size_t drain(TouchEvent* out, size_t max, uint32_t pictureW, uint32_t pictureH) 
         float v = 0.0f;
         const bool onPicture =
             layout::target_to_source(e.x, e.y, pw, ph, e.windowW, e.windowH, u, v);
+        if (e.action == kPinch) {
+            out[n++] = TouchEvent{kPinch, u, v, e.notches};  // a factor, about the fingers' middle
+            continue;
+        }
+        if (e.action == 3) {
+            s_gestureOnPicture = false;
+            out[n++] = TouchEvent{3, 0.0f, 0.0f, 0.0f};
+            continue;
+        }
         if (e.action == kWheel) {
             if (onPicture) {  // on the bars it is not over anything
                 out[n++] = TouchEvent{kWheel, u, v, e.notches};

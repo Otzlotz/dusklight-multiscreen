@@ -1,10 +1,10 @@
 // Desktop second screen: a WindowService window the user drags onto another monitor. Replaces
-// the Android Presentation (jni_bridge + CompanionManager) on Windows, macOS and Linux.
+// the original Android mod's Presentation, on Windows, macOS and Linux.
 #include "desktop_window.hpp"
 
 #include "present.hpp"
 
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen_display.h"
 
 #include "mods/service.hpp"
 #include "mods/svc/config.h"
@@ -33,21 +33,21 @@ ConfigVarHandle g_posY = 0;
 ConfigVarHandle g_width = 0;
 ConfigVarHandle g_height = 0;
 
-// UI size on the second screen. "Fit window" is the original behaviour: a fixed-height layout
-// zoomed to whatever size the window is. The others keep the dashboard's elements at a fixed
-// size and let a bigger window give the layout more room (canvas_layout.hpp,
-// aux_canvas_expanding).
-const char* const kUiSizeNames[] = {"Fit window (zoom)", "Small", "Normal", "Large", "Extra large"};
-constexpr float kUiSizes[] = {0.0f, 0.75f, 1.0f, 1.25f, 1.5f};
+// UI size on the second screen. Sizes are relative to the window: 1.0 draws the 448-unit-tall
+// layout at the window's full height, so buttons and text grow with the window and the layout
+// is always the one it was designed for. Smaller values give the map and pages more room at
+// the cost of smaller elements (canvas_layout.hpp, aux_canvas_expanding). "Fit window" is the
+// original behaviour: the whole dashboard zoomed to the window.
+const char* const kUiSizeNames[] = {"Fit window (zoom)", "Compact", "Normal", "Roomy"};
+constexpr float kUiSizes[] = {0.0f, 0.75f, 1.0f, 0.6f};
 constexpr int64_t kDefaultUiSize = 2;  // Normal
-// Pixels per layout unit at "Normal" on a standard-density display: the 448-unit-tall layout
-// is about 720 px, as in a 1280x720 window.
-constexpr float kBaseUnitPx = 1.6f;
+constexpr float kLayoutUnitsTall = 448.0f;  // FB_HEIGHT: what the layout is designed for
 
 WindowHandle g_window = 0;
 bool g_windowBorderless = false;
 uint32_t g_logicalW = 0;
-uint32_t g_pixelW = 0;  // with g_logicalW: the display density (2 on a 200% scaled monitor)
+uint32_t g_pixelW = 0;
+uint32_t g_pixelH = 0;
 uint32_t g_logicalH = 0;
 int32_t g_x = 0;
 int32_t g_y = 0;
@@ -90,23 +90,23 @@ bool register_var(const char* name, ConfigVarType type, bool defBool, int64_t de
            svc_config->subscribe(mod_ctx, out, on_config_changed, nullptr, nullptr) == MOD_OK;
 }
 
-// Tells the dashboard how many pixels one layout unit gets. Scaled by the display density, so
-// "Normal" looks the same physical size on a 4K monitor at 200% as on a 1080p one at 100%.
+// Tells the dashboard how many pixels one layout unit gets: the window's height over the
+// layout's, times the chosen size.
 void apply_ui_size() {
     const int64_t index = std::clamp<int64_t>(
         get_int(g_uiSize, kDefaultUiSize), 0, static_cast<int64_t>(std::size(kUiSizes)) - 1);
-    const float density = g_logicalW != 0 && g_pixelW != 0
-        ? static_cast<float>(g_pixelW) / static_cast<float>(g_logicalW)
-        : 1.0f;
     const float size = kUiSizes[index];
-    dusk::dualscreen::setLayoutUnitPixels(size > 0.0f ? kBaseUnitPx * size * density : 0.0f);
+    dusk::dualscreen::setLayoutUnitPixels(
+        size > 0.0f && g_pixelH != 0 ? static_cast<float>(g_pixelH) / kLayoutUnitsTall * size
+                                     : 0.0f);
 }
 
 void report_size(uint32_t pixelW, uint32_t pixelH) {
     g_pixelW = pixelW;
+    g_pixelH = pixelH;
     dusk::dualscreen::setSurfaceSize(pixelW, pixelH);
     mouse::set_target(kTitle, g_logicalW, g_logicalH);
-    apply_ui_size();  // the density may have changed (window moved to another monitor)
+    apply_ui_size();  // the window height sets the unit size
 }
 
 void on_window_event(ModContext*, WindowHandle window, const WindowEvent* event, void*) {
@@ -295,9 +295,9 @@ ModResult add_panel_controls(UiElementHandle panel) {
     UiControlDesc uiSize = UI_CONTROL_DESC_INIT;
     uiSize.kind = UI_CONTROL_DROPDOWN;
     uiSize.label = "UI size";
-    uiSize.help_rml = "Small to Extra large keep the dashboard's buttons and text at a fixed "
-                      "size: a bigger window gives the map and pages more room. Fit window "
-                      "zooms the whole dashboard to the window instead, as on the handheld.";
+    uiSize.help_rml = "Normal scales buttons and text with the window height. Compact and "
+                      "Roomy make them smaller so the map and pages get more room. Fit "
+                      "window zooms the whole dashboard to the window, as on the handheld.";
     uiSize.binding = UI_BINDING_CONFIG_VAR;
     uiSize.config_var = g_uiSize;
     uiSize.options = kUiSizeNames;

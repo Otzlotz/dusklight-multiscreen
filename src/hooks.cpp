@@ -1,7 +1,7 @@
 // Game-side hooks standing in for the fork's edits to game sources.
 // Everything here runs on the game thread inside the hooked call.
-#include "dusk/companion.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_display.h"
 #include "dusk/game_access.h"
 #include "dusk/logging.h"
 #include "slots.hpp"
@@ -70,8 +70,8 @@ DEFINE_HOOK(&daAlink_c::execute, LinkExecute);
 namespace dsc::hooks {
 namespace {
 
-// Where the game's own HUD goes on the MAIN screen. Normally it follows the dual-screen state
-// (moved to the companion, or partly restored in the 3DS layout). With "Keep HUD on main
+// Where the game's own HUD goes on the MAIN screen. Normally it follows the "HUD on main window"
+// level (moved to the companion, or hearts and buttons kept). With "Keep HUD on main
 // screen" the main screen is left exactly as without this mod, for HUD mods such as Twilight
 // HD that restyle it (upstream issue #3); the companion still shows everything. Hooks that only
 // feed the companion's own drawing keep using dualscreen:: directly.
@@ -80,7 +80,8 @@ bool main_hud_moved() {
 }
 
 bool main_hud_restored() {
-    return dusk::dualscreen::mainHudRestored() && !dusk::dualscreen::mainHudKept();
+    return dusk::dualscreen::hudOnCompanion() && dusk::dualscreen::mainHudHeartsOnly() &&
+           !dusk::dualscreen::mainHudKept();
 }
 
 bool main_hud_active() {
@@ -130,8 +131,10 @@ void syncPaneVisibility(dMeter2Draw_c* md, bool dualScreenHud, bool mainHudResto
     CPaneMgr* cinematicOnlyPanes[] = {md->mpLifeParent, md->mpLightDropParent, md->mpButtonParent};
     for (CPaneMgr* pane : cinematicOnlyPanes) {
         if (pane != NULL) {
-            const bool show =
-                state != STATE_CINEMATIC || (pane == md->mpLifeParent && lowLifeHearts);
+            // "Hearts and buttons only" keeps the vessel of light off the main window too.
+            const bool trimmed = pane == md->mpLightDropParent && dusk::dualscreen::mainHudHeartsOnly();
+            const bool show = !trimmed &&
+                (state != STATE_CINEMATIC || (pane == md->mpLifeParent && lowLifeHearts));
             if (show) {
                 pane->show();
             } else {
