@@ -165,6 +165,10 @@ void shutdown() {
     close_connection();
 }
 
+bool enabled() {
+    return g_enabled;
+}
+
 void set_enabled(bool enabled) {
     g_enabled = enabled;
 }

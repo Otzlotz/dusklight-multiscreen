@@ -2,13 +2,110 @@
 // in mod.cpp: until TPTracker exports the service, svc_tptracker stays NULL and this reports
 // "not available", so the Item Tracker path is used instead.
 #include "check_markers.hpp"
+#include "ap_checks_api.h"
 #include "tptracker_api.h"
+#include "tptracker_data.hpp"
+#include "zip_read.hpp"
 
 #include "mods/service.hpp"
+#include "mods/svc/host.h"
+#include "mods/svc/log.hpp"
 
 #include <climits>
+#include <filesystem>
+#include <unordered_map>
 
 namespace dsc::tracker {
+namespace {
+
+constexpr const char* kTpTrackerId = "com.mikey022.tp_randomizer_tracker";
+
+TpStageChecks s_data;
+bool s_tried = false;
+
+// TPTracker's bundle: <Dusklight data>/mods/<id>.dusk, or an unpacked <id>/ folder there. Our own
+// data directory is <Dusklight data>/mod_data/<our id>.
+bool read_bundle_file(const std::filesystem::path& mods, const char* name, std::string& out) {
+    std::string zip;
+    if (read_file((mods / (std::string(kTpTrackerId) + ".dusk")).string(), zip) &&
+        zip_extract(zip, name, out))
+    {
+        return true;
+    }
+    return read_file((mods / kTpTrackerId / name).string(), out);
+}
+
+void load_data() {
+    s_tried = true;
+    const char* dataDir = nullptr;
+    if (svc_host->data_dir(mod_ctx, &dataDir) != MOD_OK || dataDir == nullptr) {
+        return;
+    }
+    const std::filesystem::path mods =
+        std::filesystem::path(dataDir).parent_path().parent_path() / "mods";
+    std::string catalogue;
+    std::string positions;
+    if (!read_bundle_file(mods, "res/catalogue.json", catalogue) ||
+        !read_bundle_file(mods, "res/positions.json", positions))
+    {
+        mods::log::info("TPTracker's bundle not found in {}; no checks from its data",
+            mods.string());
+        return;
+    }
+    if (!parse_tptracker_data(catalogue, positions, s_data)) {
+        mods::log::warn("could not read TPTracker's check data");
+        return;
+    }
+    size_t n = 0;
+    for (const auto& kv : s_data) {
+        n += kv.second.size();
+    }
+    mods::log::info("TPTracker's check data: {} check places on {} stages", n, s_data.size());
+}
+
+// The Archipelago answers, cached until its revision changes: the map asks every frame.
+std::unordered_map<std::string, MarkerState> s_apCache;
+uint32_t s_apRevision = 0;
+bool s_apCacheValid = false;
+
+}  // namespace
+
+bool ap_check_state(const char* name, MarkerState& out) {
+    if (svc_ap_checks == nullptr || name == nullptr ||
+        svc_ap_checks->header.struct_size < sizeof(ApChecksService))
+    {
+        return false;
+    }
+    const uint32_t revision = svc_ap_checks->revision(mod_ctx);
+    if (!s_apCacheValid || revision != s_apRevision) {
+        s_apCache.clear();
+        s_apRevision = revision;
+        s_apCacheValid = true;
+    }
+    const auto hit = s_apCache.find(name);
+    if (hit != s_apCache.end()) {
+        out = hit->second;
+        return true;
+    }
+    uint8_t status = AP_CHECK_UNKNOWN;
+    if (svc_ap_checks->check_status(mod_ctx, name, &status) != MOD_OK) {
+        return false;  // not a check of this slot: leave the save's answer
+    }
+    out = marker_state_from_ap(status);
+    s_apCache.emplace(name, out);
+    return true;
+}
+
+const std::vector<TpCheck>* tptracker_data_checks(const char* stage) {
+    if (!s_tried) {
+        load_data();
+    }
+    if (stage == nullptr) {
+        return nullptr;
+    }
+    const auto it = s_data.find(stage);
+    return it == s_data.end() ? nullptr : &it->second;
+}
 
 bool tptracker_markers(const char* stage, std::vector<MapMarker>& out) {
     out.clear();

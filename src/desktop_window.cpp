@@ -1,5 +1,5 @@
 // Desktop second screen: a WindowService window the user drags onto another monitor. Replaces
-// the Android Presentation (jni_bridge + CompanionManager) on Windows, macOS and Linux.
+// the original Android mod's Presentation, on Windows, macOS and Linux.
 #include "desktop_window.hpp"
 
 #include "present.hpp"

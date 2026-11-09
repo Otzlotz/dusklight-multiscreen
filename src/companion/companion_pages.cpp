@@ -473,6 +473,56 @@ bool trackerCheckCollected(const dsc::tracker::CheckPlace& place,
     }
 }
 
+// TPTracker's own check data (read from its bundle, tracker/tptracker_data.hpp): where every check
+// is and which save flag says it is done, whichever randomizer (Dusklight's or Archipelago) is in
+// use. Open checks are gold, collected ones small grey; with the Archipelago mod installed (its
+// proposed checks service, tracker/ap_checks_api.h) its own logic adds reachable / not yet.
+bool tpCheckCollected(const dsc::tracker::TpCheck& c) {
+    using dsc::tracker::FlagKind;
+    switch (c.kind) {
+    case FlagKind::Chest:
+        return dComIfGs_isStageTbox(c.save, c.flag) != 0;
+    case FlagKind::Switch:
+        return dComIfGs_isStageSwitch(c.save, c.flag) != 0;
+    case FlagKind::Item:
+        // Stage item bits are only reachable for the stage being played, which is the one drawn.
+        return dComIfGs_isItem(c.flag, -1);
+    case FlagKind::Event:
+        return dComIfGs_isEventBit((u16)c.flag) != 0;
+    default:
+        return false;  // nothing in the save tells: shown as open
+    }
+}
+
+void appendTpTrackerDataMarkers(const char* stage, std::vector<dsc::tracker::MapMarker>& out) {
+    const std::vector<dsc::tracker::TpCheck>* checks = dsc::tracker::tptracker_data_checks(stage);
+    if (checks == NULL) {
+        return;
+    }
+    out.reserve(checks->size());
+    for (const dsc::tracker::TpCheck& c : *checks) {
+        // The same step the game takes for its own markers (d_tresure): the room's offset and
+        // rotation into map coordinates.
+        BE(Vec) p;
+        p.x = c.pos[0];
+        p.y = c.pos[1];
+        p.z = c.pos[2];
+        dMapInfo_n::correctionOriginPos((s8)c.room, &p);
+        dsc::tracker::MapMarker m;
+        m.x = p.x;
+        m.z = p.z;
+        m.floor = s_dmapAvailable ? (int)dMapInfo_c::calcFloorNo(c.pos[1], true, c.room) : INT_MIN;
+        m.state = dsc::tracker::MarkerState::Accessible;
+        // With the Archipelago mod installed, its logic says what can be reached and what is
+        // done; its answer is for the connected slot, so the save's flags only speak when it is
+        // silent about a check.
+        if (!dsc::tracker::ap_check_state(c.name.c_str(), m.state) && tpCheckCollected(c)) {
+            m.state = dsc::tracker::MarkerState::Done;
+        }
+        out.push_back(m);
+    }
+}
+
 // The current stage's markers from the best source there is (see above); empty when none.
 const std::vector<dsc::tracker::MapMarker>& currentStageMarkers() {
     static std::vector<dsc::tracker::MapMarker> markers;
@@ -495,6 +545,9 @@ const std::vector<dsc::tracker::MapMarker>& currentStageMarkers() {
                                                         : dsc::tracker::MarkerState::Accessible;
             markers.push_back(m);
         }
+    }
+    if (markers.empty() && dsc::tracker::enabled()) {
+        appendTpTrackerDataMarkers(stage, markers);
     }
     return markers;
 }
@@ -1865,7 +1918,10 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
 void drawWorldToggle(f32 x1, f32 y0) {
     constexpr f32 W = 64.0f;
     constexpr f32 H = 24.0f;
-    const f32 bx = x1 - 4.0f - W;
+    // The Wii U layout floats the context tab (Warp) at the map's top-right
+    // (drawCinematicContextTab: 70 wide, same inset), so the switch sits left of it.
+    const f32 ctxW = dusk::dualscreen::mainHudRestored() ? 0.0f : 70.0f + 4.0f;
+    const f32 bx = x1 - 4.0f - ctxW - W;
     const f32 by = y0 + 4.0f;
     drawTabPlate(bx, by, W, H, s_mapWorldView);
     drawTextFittedCentered(bx + W * 0.5f, by + 17.0f, 12.0f, 8.0f, W - 6.0f,

@@ -6,9 +6,6 @@
 #include "mods/svc/gfx.h"
 #include "mods/svc/log.hpp"
 
-#ifdef __ANDROID__
-#include <android/native_window.h>
-#endif
 
 #include <algorithm>
 #include <atomic>
@@ -57,9 +54,6 @@ static_assert(sizeof(Payload) <= GFX_INLINE_DRAW_PAYLOAD_SIZE);
 // Size of the last picture handed to push_frame, for mapping input back onto it.
 uint32_t g_sourceW = 0;
 uint32_t g_sourceH = 0;
-#ifdef __ANDROID__
-ANativeWindow* g_window = nullptr;
-#endif
 // Desktop: a WindowService window; the host owns its surface and tracks its size.
 WindowHandle g_windowHandle = 0;
 uint32_t g_width = 0;
@@ -232,12 +226,6 @@ void drop_target() {
         wgpuSurfaceRelease(g_surface);
         g_surface = nullptr;
     }
-#ifdef __ANDROID__
-    if (g_window != nullptr) {
-        ANativeWindow_release(g_window);
-        g_window = nullptr;
-    }
-#endif
     g_windowHandle = 0;
     g_width = g_height = 0;
     g_recreate = false;
@@ -281,40 +269,6 @@ void retire(WGPUTextureView view) {
 
 }  // namespace
 
-#ifdef __ANDROID__
-void set_native_window(ANativeWindow* window, uint32_t width, uint32_t height) {
-    drop_target();
-    if (window == nullptr) {
-        mods::log::info("companion surface lost");
-        return;
-    }
-    GfxDeviceInfo info = GFX_DEVICE_INFO_INIT;
-    if (svc_gfx->get_device_info(mod_ctx, &info) != MOD_OK || info.instance == nullptr) {
-        mods::log::error("no WGPUInstance available for the companion surface");
-        ANativeWindow_release(window);
-        return;
-    }
-    g_window = window;
-    g_width = width;
-    g_height = height;
-
-    WGPUSurfaceSourceAndroidNativeWindow source = WGPU_SURFACE_SOURCE_ANDROID_NATIVE_WINDOW_INIT;
-    source.window = window;
-    WGPUSurfaceDescriptor surfaceDesc = WGPU_SURFACE_DESCRIPTOR_INIT;
-    surfaceDesc.nextInChain = &source.chain;
-    surfaceDesc.label = WGPUStringView{"Companion panel", WGPU_STRLEN};
-    g_surface = wgpuInstanceCreateSurface(info.instance, &surfaceDesc);
-    if (g_surface == nullptr) {
-        mods::log::error("wgpuInstanceCreateSurface failed for the companion panel");
-        drop_target();
-        return;
-    }
-    if (register_target()) {
-        mods::log::info("companion present target ready ({}x{})", width, height);
-    }
-}
-
-#endif
 
 void set_window(WindowHandle window) {
     drop_target();

@@ -1,7 +1,5 @@
 #include "config.hpp"
-#ifndef __ANDROID__
 #include "desktop_window.hpp"
-#endif
 
 #include "dusk/dualscreen.h"
 #include "tracker/tracker_client.hpp"
@@ -111,13 +109,8 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
     if (r != MOD_OK) {
         return r;
     }
-#ifdef __ANDROID__
-    r = add_bound(panel, UI_CONTROL_TOGGLE, "Haptic feedback",
-        "Rumble on bottom-screen button presses.", g_haptics);
-#else
     // Desktop: no device vibrator; the second screen is a window on another monitor.
     r = dsc::desktop::add_panel_controls(panel);
-#endif
     if (r != MOD_OK) {
         return r;
     }

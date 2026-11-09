@@ -11,7 +11,7 @@
 # guide_convert_test.cpp comes from igawa6/dusklight (CC0), where this converter originated.
 
 cmake_minimum_required(VERSION 3.25)
-project(dualscreen_companion_tests LANGUAGES CXX)
+project(multiscreen_tests LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 enable_testing()
@@ -77,3 +77,10 @@ add_executable(check_markers_tests check_markers_test.cpp)
 target_include_directories(check_markers_tests PRIVATE ../src)
 target_link_libraries(check_markers_tests PRIVATE GTest::gtest_main)
 gtest_discover_tests(check_markers_tests)
+
+# TPTracker's bundled check data: zip + inflate reader and the catalogue/positions parser.
+add_executable(tptracker_data_tests zip_read_test.cpp ../src/tracker/zip_read.cpp
+        ../src/tracker/tptracker_data.cpp)
+target_include_directories(tptracker_data_tests PRIVATE ../src)
+target_link_libraries(tptracker_data_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
+gtest_discover_tests(tptracker_data_tests)

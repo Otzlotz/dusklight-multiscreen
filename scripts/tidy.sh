@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run clang-tidy (.clang-tidy at the repo root) over the mod's own sources.
-# Uses the NDK's clang-tidy so it matches the compiler in compile_commands.json.
+# Uses the clang-tidy on PATH (override with CLANG_TIDY).
 #   scripts/tidy.sh                 all sources
 #   scripts/tidy.sh touch           only files matching the regex "touch"
 #   scripts/tidy.sh '' -fix         extra args go to run-clang-tidy
@@ -9,10 +9,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 build="${BUILD_DIR:-$root/build}"
-sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
-
-tidy="$(ls -d "$sdk"/ndk/*/toolchains/llvm/prebuilt/*/bin/clang-tidy 2>/dev/null | sort -V | tail -1)"
-[[ -x "$tidy" ]] || { echo "NDK clang-tidy not found under $sdk/ndk" >&2; exit 1; }
+tidy="${CLANG_TIDY:-$(command -v clang-tidy || true)}"
+[[ -x "$tidy" ]] || { echo "clang-tidy not found (set CLANG_TIDY)" >&2; exit 1; }
 
 runner="$(command -v run-clang-tidy || true)"
 if [[ -z "$runner" ]] && command -v brew >/dev/null; then
