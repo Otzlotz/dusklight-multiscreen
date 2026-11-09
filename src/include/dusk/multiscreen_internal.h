@@ -314,6 +314,8 @@ extern char s_equipMsg[64];
 // 8:7 on a bottom screen, the main screen's shape when the screens are
 // swapped — so layouts that reflow by width read it from here.
 extern f32 s_canvasW;
+// Cinematic right band scale: the item cluster grows with a wide window (1 = design size).
+extern f32 s_bandK;
 extern f32 s_canvasH;
 
 // ITEMS page geometry, written by the page draw, read by touch hit tests.
@@ -586,7 +588,7 @@ u8 resolveBItem(bool menuOpen);
 void drawButtonAmmoChip(int ammo, f32 x, f32 y);
 void fetchMenuPromptWords();
 void mapPromptWords(int winStatus, const char** o_a, const char** o_b);
-void drawMidnaButton(dMeter2Draw_c* md, f32 zx, f32 zy);
+void drawMidnaButton(dMeter2Draw_c* md, f32 zx, f32 zy, f32 k = 1.0f);
 void drawItemCluster(f32 x1, f32 y0);
 f32 tabRaise(int i_page, bool i_active);
 void drawBottomFlourish(f32 x0, f32 y1);

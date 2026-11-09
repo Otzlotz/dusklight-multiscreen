@@ -162,6 +162,7 @@ f32 s_ctxTabRect[4];
 std::atomic<int> s_leftBoxPage{LEFT_BOX_CONTEXT};
 f32 s_leftBoxRect[4];
 f32 s_canvasW = 0.0f;
+f32 s_bandK = 1.0f;
 f32 s_canvasH = 0.0f;
 std::atomic<bool> s_downOnContent{false};
 int s_collectSel = -1;
@@ -348,7 +349,7 @@ bool drawMeterBar(f32 x0, f32 x1, f32 cy, f32 barH, bool allowOil) {
 // the accept zone matches the circle — a lane would reach into the content
 // window and equip with no ring feedback.
 void publishEquipDropRect(int dropIdx, f32 x, f32 y, f32 btn) {
-    const f32 lane = dusk::dualscreen::mainHudRestored() ? 0.0f : 56.0f;
+    const f32 lane = dusk::dualscreen::mainHudRestored() ? 0.0f : 56.0f * (dusk::dualscreen::mainHudRestored() ? 1.0f : s_bandK);
     s_dropRect[dropIdx][0] = x - lane;
     s_dropRect[dropIdx][1] = y - 1.0f;
     s_dropRect[dropIdx][2] = x + btn + 4.0f;
@@ -1537,6 +1538,12 @@ void drawSpecialPanel(f32 w, f32 h) {
 // controller diamond and vessel down the right, content window filling the
 // rest.
 void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
+    // Band scale: grows with the window's width, capped so the cluster (68 + 124 k + its words)
+    // still ends above the dungeon icons / vessel at the bottom of the band.
+    {
+        const f32 byHeight = (h - TABS_H - 124.0f - 10.0f - 68.0f - 22.0f) / 124.0f;
+        s_bandK = std::max(1.0f, std::min({w / 560.0f, byHeight, 1.6f}));
+    }
     const f32 x1 = w - 6.0f;
     drawTopBar(md, w, x1);
 
@@ -1554,7 +1561,7 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
 
     const f32 cy0 = HEARTS_H + 8.0f;
     const f32 cy1 = h - TABS_H - 6.0f;
-    drawContentWindow(12.0f, w - 158.0f, cy0, cy1);
+    drawContentWindow(12.0f, w - 158.0f * s_bandK, cy0, cy1);
 
     // Oxygen (drowning) bar, overlaid along the window's top edge while
     // underwater. The main-screen draw is suppressed under dual-screen, so
@@ -1562,13 +1569,13 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
     // screen. Oxygen only: the top bar already carries the compact oil gauge
     // in this layout.
     if (!dualscreen::minimalHud()) {
-        drawMeterBar(16.0f, w - 158.0f - 16.0f, cy0 + 11.0f, 14.0f, false);
+        drawMeterBar(16.0f, w - 158.0f * s_bandK - 16.0f, cy0 + 11.0f, 14.0f, false);
     }
 
     // Tab bar below the content window.
     constexpr GXColor COL_SCRIM = {11, 10, 8, 170};
-    fillRect(12.0f, h - TABS_H, w - 158.0f, h, COL_SCRIM);
-    drawTabs(12.0f, w - 158.0f, h);
+    fillRect(12.0f, h - TABS_H, w - 158.0f * s_bandK, h, COL_SCRIM);
+    drawTabs(12.0f, w - 158.0f * s_bandK, h);
 
     // Equip drop targets on top of everything in the cluster margin.
     drawEquipTargets();

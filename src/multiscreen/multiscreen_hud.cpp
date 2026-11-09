@@ -245,12 +245,12 @@ u8 resolveBItem(bool menuOpen) {
     return bItem;
 }
 
-void drawButtonAmmoChip(int ammo, f32 x, f32 y) {
+void drawButtonAmmoChip(int ammo, f32 x, f32 y, f32 k = 1.0f) {
     constexpr GXColor COL_CHIP = {10, 9, 7, 210};
     const f32 chipW = (ammo >= 100 ? 3.0f : ammo >= 10 ? 2.0f : 1.0f) * 8.0f + 5.0f;
-    fillRect(x + 1.0f, y + CLUSTER_BTN - 15.0f, x + 1.0f + chipW, y + CLUSTER_BTN - 1.0f,
-        COL_CHIP);
-    drawHudNumber(ammo, x + 3.0f, y + CLUSTER_BTN - 13.0f, 10.0f);
+    fillRect(x + 1.0f, y + (CLUSTER_BTN - 15.0f) * k, x + 1.0f + chipW * k,
+        y + (CLUSTER_BTN - 1.0f) * k, COL_CHIP);
+    drawHudNumber(ammo, x + 3.0f * k, y + (CLUSTER_BTN - 13.0f) * k, 10.0f * k);
 }
 
 // Menu prompt words. In menus the HUD words go stale ("Put away"); A/B swap
@@ -293,18 +293,18 @@ void mapPromptWords(int winStatus, const char** o_a, const char** o_b) {
 // Z button beside X: circular grey base (like X/Y) with the Midna prompt
 // over it — full alpha when active, dimmed otherwise — plus the prompt's
 // pulse light at this position.
-void drawMidnaButton(dMeter2Draw_c* md, f32 zx, f32 zy) {
-    drawPaneComposite(ga::cast(md)->getButtonPane(4), zx, zy, CLUSTER_BTN, CLUSTER_BTN);
+void drawMidnaButton(dMeter2Draw_c* md, f32 zx, f32 zy, f32 k) {
+    drawPaneComposite(ga::cast(md)->getButtonPane(4), zx, zy, CLUSTER_BTN * k, CLUSTER_BTN * k);
     J2DPane* midnaPane = ga::cast(md)->getMidnaButtonPaneRaw();
     // Empty base button until she is actually with Link (see midnaAvailable).
     if (midnaPane == NULL || !midnaAvailable()) {
         return;
     }
     const bool midnaActive = midnaPane->getAlpha() != 0;
-    drawPaneComposite(midnaPane, zx, zy, CLUSTER_BTN, CLUSTER_BTN,
+    drawPaneComposite(midnaPane, zx, zy, CLUSTER_BTN * k, CLUSTER_BTN * k,
         midnaActive ? (u8)0 : (u8)100);
     if (midnaActive) {
-        ga::cast(md)->drawMidnaPikariAt(zx + CLUSTER_BTN * 0.5f, zy + CLUSTER_BTN * 0.5f);
+        ga::cast(md)->drawMidnaPikariAt(zx + CLUSTER_BTN * k * 0.5f, zy + CLUSTER_BTN * k * 0.5f);
         dComIfGp_getCurrentGrafPort()->setup2D();
     }
 }
@@ -318,8 +318,10 @@ void drawItemCluster(f32 x1, f32 y0) {
         return;
     }
 
-    constexpr f32 BTN = CLUSTER_BTN;
-    constexpr f32 ICON = 44.0f;
+    // Functional never calls this; Cinematic scales it with the window (s_bandK).
+    const f32 k = s_bandK;
+    const f32 BTN = CLUSTER_BTN * k;
+    const f32 ICON = 44.0f * k;
     struct Entry {
         int paneIdx;  // getButtonPane index
         int slot;
@@ -337,9 +339,9 @@ void drawItemCluster(f32 x1, f32 y0) {
     // X raised and Y lowered so each sits vertically centered in its equip
     // lane; B (and A) pushed down to keep the diamond proportional.
     const Entry entries[] = {
-        {2, ICON_SLOT_XITEM, wolf ? (u8)dItemNo_NONE_e : dComIfGp_getSelectItem(0), -92.0f, -4.0f},
-        {3, ICON_SLOT_YITEM, wolf ? (u8)dItemNo_NONE_e : dComIfGp_getSelectItem(1), -126.0f, 42.0f},
-        {1, ICON_SLOT_BITEM, wolf ? (u8)dItemNo_NONE_e : bItem, -92.0f, 86.0f},
+        {2, ICON_SLOT_XITEM, wolf ? (u8)dItemNo_NONE_e : dComIfGp_getSelectItem(0), -92.0 * k, -4.0 * k},
+        {3, ICON_SLOT_YITEM, wolf ? (u8)dItemNo_NONE_e : dComIfGp_getSelectItem(1), -126.0 * k, 42.0 * k},
+        {1, ICON_SLOT_BITEM, wolf ? (u8)dItemNo_NONE_e : bItem, -92.0 * k, 86.0 * k},
     };
     // The game hides X/Y whenever a menu window is up — except the item
     // wheel, where X/Y are the equip targets and stay visible.
@@ -356,7 +358,7 @@ void drawItemCluster(f32 x1, f32 y0) {
             const bool equipMode = s_page.load() == PAGE_INVENTORY && s_itemInfoSlot < 0 &&
                 (s_dragging || s_selSlot >= 0) && !wolf && !menuOpen;
             if (equipMode) {
-                publishEquipDropRect(e.paneIdx - 2, x, y);
+                publishEquipDropRect(e.paneIdx - 2, x, y, BTN);
                 continue;
             }
             // X/Y: circular base like A/B, keeping their grey gradient; the
@@ -372,7 +374,7 @@ void drawItemCluster(f32 x1, f32 y0) {
             const int xy = e.paneIdx == 2 ? 0 : e.paneIdx == 3 ? 1 : -1;
             const int ammo = ammoForItem(e.itemNo, xy);
             if (ammo >= 0) {
-                drawButtonAmmoChip(ammo, x, y);
+                drawButtonAmmoChip(ammo, x, y, k);
             }
         }
     }
@@ -395,32 +397,32 @@ void drawItemCluster(f32 x1, f32 y0) {
     }
     const ActionText actionTexts[] = {
         {menuOpen ? (mapMenu ? mapBWord : s_menuBWord) : ga::cast(md)->getActionTextB(),
-            x1 - 92.0f, y0 + 86.0f + BTN + 10.0f},
-        {menuOpen ? NULL : ga::cast(md)->getActionTextXY(0), x1 - 92.0f, y0 - 10.0f},
-        {menuOpen ? NULL : ga::cast(md)->getActionTextXY(1), x1 - 126.0f, y0 + 42.0f + BTN + 10.0f},
+            x1 - 92.0f * k, y0 + 86.0f * k + BTN + 10.0f},
+        {menuOpen ? NULL : ga::cast(md)->getActionTextXY(0), x1 - 92.0f * k, y0 - 10.0f},
+        {menuOpen ? NULL : ga::cast(md)->getActionTextXY(1), x1 - 126.0f * k, y0 + 42.0f * k + BTN + 10.0f},
     };
     for (const ActionText& at : actionTexts) {
         if (at.text == NULL || strlen(at.text) == 0) {
             continue;
         }
-        drawTextCentered(at.bx + BTN * 0.5f, at.by, 12.0f, TEXT_ACCENT, at.text);
+        drawTextCentered(at.bx + BTN * 0.5f, at.by, 12.0f * k, TEXT_ACCENT, at.text);
     }
 
-    drawMidnaButton(md, x1 - 46.0f, y0 - 12.0f);
+    drawMidnaButton(md, x1 - 46.0f * k, y0 - 12.0f * k, k);
 
     // A button, right of center on Y's row, with its action word below.
-    const f32 ax = x1 - BTN - 18.0f;
-    const f32 ay = y0 + 42.0f;
+    const f32 ax = x1 - BTN - 18.0f * k;
+    const f32 ay = y0 + 42.0f * k;
     drawPaneComposite(ga::cast(md)->getButtonPane(0), ax, ay, BTN, BTN);
 
     // Action word ("Speak", "Blow", ...) centered under the A button.
     const char* action = menuOpen ? (mapMenu ? mapAWord : s_menuAWord) : ga::cast(md)->getActionTextA();
     if (action != NULL && strlen(action) > 0) {
-        drawTextCentered(ax + BTN * 0.5f, ay + BTN + 10.0f, 12.0f, TEXT_ACCENT, action);
+        drawTextCentered(ax + BTN * 0.5f, ay + BTN + 10.0f, 12.0f * k, TEXT_ACCENT, action);
     }
     if (mapMenu && s_mapZoomWord[0] != 0) {
         // Map screens: zoom prompt (stick) under the cluster.
-        drawTextCentered(x1 - 76.0f, y0 + 86.0f + BTN + 34.0f, 12.0f, TEXT_DIM, s_mapZoomWord);
+        drawTextCentered(x1 - 76.0f * k, y0 + 86.0f * k + BTN + 34.0f, 12.0f * k, TEXT_DIM, s_mapZoomWord);
     }
 }
 
@@ -664,7 +666,7 @@ void drawVesselOfLight(dMeter2Draw_c* md, f32 x1, f32 h) {
         return;
     }
     ga::cast(md)->refreshVesselForCompanion();
-    const f32 tY = HEARTS_H + 186.0f;
+    const f32 tY = HEARTS_H + 186.0f + 124.0f * (s_bandK - 1.0f);
     const f32 tB = h - TABS_H - 6.0f;
     f32 vmap[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
     drawPaneComposite(ga::cast(md)->getLightDropPane(), x1 - 150.0f, tY, 150.0f, tB - tY, 0, true,
