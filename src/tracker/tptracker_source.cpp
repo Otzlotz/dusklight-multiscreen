@@ -4,6 +4,7 @@
 #include "check_markers.hpp"
 #include "ap_checks_api.h"
 #include "tptracker_api.h"
+#include "seed_lookup.hpp"
 #include "seed_settings.hpp"
 #include "tptracker_data.hpp"
 #include "tptracker_guide.hpp"
@@ -12,6 +13,7 @@
 #include "mods/service.hpp"
 #include "mods/svc/host.h"
 #include "mods/svc/log.hpp"
+#include "mods/svc/save.h"
 
 #include <climits>
 #include <filesystem>
@@ -24,6 +26,55 @@ constexpr const char* kTpTrackerId = "com.mikey022.tp_randomizer_tracker";
 
 TpStageChecks s_data;
 bool s_tried = false;
+int s_slot = -1;  // the loaded save slot, -1 before one is loaded
+
+// The settings of the seed the loaded save slot uses: its slot's seed name from the randomizer's
+// save file (the newest one that has the slot), then that seed's Anti-Spoiler Log header. Falls
+// back to the randomizer's settings.yaml (the last seed generated) when any step is missing.
+SeedSettings loaded_seed_settings(const std::filesystem::path& dusklightData) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    std::string seed;
+    if (s_slot >= 0) {
+        fs::file_time_type newest{};
+        for (const auto& card : fs::directory_iterator(dusklightData, ec)) {
+            for (const auto& dir : fs::recursive_directory_iterator(card.path(), ec)) {
+                if (dir.path().filename() != "dev.twilitrealm.randomizer.json") {
+                    continue;
+                }
+                std::string json;
+                if (!read_file(dir.path().string(), json)) {
+                    continue;
+                }
+                const std::string name = seed_name_for_slot(json, s_slot);
+                const auto when = fs::last_write_time(dir.path(), ec);
+                if (!name.empty() && (seed.empty() || when > newest)) {
+                    seed = name;
+                    newest = when;
+                }
+            }
+        }
+    }
+    const fs::path rand = dusklightData / "mod_data" / "dev.twilitrealm.randomizer";
+    std::string text;
+    if (!seed.empty() && seed.find_first_of("/\\") == std::string::npos &&
+        (read_file((rand / "seeds" / seed / (seed + " Anti-Spoiler Log.txt")).string(), text) ||
+            read_file((rand / "seeds" / seed / (seed + " Spoiler Log.txt")).string(), text)))
+    {
+        mods::log::info("seed settings of the loaded slot's seed '{}'", seed);
+        return parse_seed_settings(text);
+    }
+    if (read_file((rand / "settings.yaml").string(), text)) {
+        mods::log::info("seed settings read from the randomizer's settings.yaml");
+        return parse_seed_settings(text);
+    }
+    return {};
+}
+
+void on_save_loaded(ModContext*, uint32_t slot, void*) {
+    s_slot = static_cast<int>(slot);
+    s_tried = false;  // the next query rebuilds the data for this slot's seed
+}
 
 // TPTracker's bundle: <Dusklight data>/mods/<id>.dusk, or an unpacked <id>/ folder there. Our own
 // data directory is <Dusklight data>/mod_data/<our id>.
@@ -39,6 +90,7 @@ bool read_bundle_file(const std::filesystem::path& mods, const char* name, std::
 
 void load_data() {
     s_tried = true;
+    s_data.clear();
     const char* dataDir = nullptr;
     if (svc_host->data_dir(mod_ctx, &dataDir) != MOD_OK || dataDir == nullptr) {
         return;
@@ -62,13 +114,7 @@ void load_data() {
     // Archipelago mod installed its own answers decide, so only the never-a-check ones go.
     SeedSettings settings;
     if (svc_ap_checks == nullptr) {
-        std::string yaml;
-        if (read_file((mods.parent_path() / "mod_data" / "dev.twilitrealm.randomizer" /
-                          "settings.yaml").string(), yaml))
-        {
-            settings = parse_seed_settings(yaml);
-            mods::log::info("seed settings read from the randomizer's settings.yaml");
-        }
+        settings = loaded_seed_settings(mods.parent_path());
     }
     for (auto& kv : s_data) {
         std::erase_if(kv.second, [&](const TpCheck& c) { return !check_included(c.cats, settings); });
@@ -86,6 +132,15 @@ uint32_t s_apRevision = 0;
 bool s_apCacheValid = false;
 
 }  // namespace
+
+void observe_loaded_slot() {
+    if (svc_save == nullptr ||
+        svc_save->observe_saves(mod_ctx, nullptr, on_save_loaded, nullptr, nullptr, nullptr) !=
+            MOD_OK)
+    {
+        mods::log::info("no save service: the last generated seed's settings are used");
+    }
+}
 
 bool ap_check_state(const char* name, MarkerState& out) {
     if (svc_ap_checks == nullptr || name == nullptr ||

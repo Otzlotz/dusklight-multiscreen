@@ -246,5 +246,7 @@ world map, randomizer checks, pinch input) are Otzlotz's, written with Claude.
 - **Only the checks your seed randomizes**: the Dusklight Randomizer's `settings.yaml` switches
   groups off (Golden Bugs, Sky Characters, Gifts From NPCs, Shop Items, Hidden Skills, Hidden
   Rupees, Freestanding Rupees, Poe Souls); those checks are vanilla and are not marked on the maps.
-  Hint signs are never marked. It reads the settings of the last seed you generated, once at
-  startup, and not at all when the Archipelago mod is installed (its own logic decides).
+  Hint signs are never marked. The settings are those of the seed the loaded save slot was
+  started with (the randomizer's per-slot seed name, then that seed's Anti-Spoiler Log); without
+  that, the last generated seed's `settings.yaml`. Loading another slot re-reads them. Not used
+  when the Archipelago mod is installed (its own logic decides).

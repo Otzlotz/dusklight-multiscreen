@@ -23,6 +23,7 @@
 #include "mods/svc/hook.h"
 #include "mods/svc/host.h"
 #include "mods/svc/log.hpp"
+#include "mods/svc/save.h"
 #include "mods/svc/ui.h"
 #include "mods/svc/window.h"
 #include "mods/svc/net.h"
@@ -50,6 +51,8 @@ IMPORT_OPTIONAL_SERVICE(TpTrackerChecksService, svc_tptracker);
 // Optional: the Archipelago mod's check status (in logic / not yet / done), once it exports this
 // (proposed) service. Only when that mod is installed.
 IMPORT_OPTIONAL_SERVICE(ApChecksService, svc_ap_checks);
+// Which slot is loaded, so the maps follow that save's randomizer seed (tptracker_source.cpp).
+IMPORT_OPTIONAL_SERVICE(SaveService, svc_save);
 
 // ---- shims the ported companion code links against ----
 
@@ -174,6 +177,7 @@ MOD_EXPORT ModResult mod_initialize(ModError* error) {
     } else {
         mods::log::warn("no data directory; the guide reader is unavailable");
     }
+    dsc::tracker::observe_loaded_slot();
     return MOD_OK;
 }
 

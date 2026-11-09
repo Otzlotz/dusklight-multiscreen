@@ -82,6 +82,10 @@ const std::vector<TpCheck>* tptracker_data_checks(const char* stage);
 // Game thread. (tptracker_source.cpp)
 bool ap_check_state(const char* name, MarkerState& out);
 
+// Follows the loaded save slot, so the checks shown are the ones that slot's randomizer seed
+// uses. Call once at startup. (tptracker_source.cpp)
+void observe_loaded_slot();
+
 // Queues TPTracker's collection guide (its res/check_guides.json) for the guide reader by writing
 // it to <guidesRoot>/import as a page; a no-op once queued or archived, or without TPTracker.
 // (tptracker_source.cpp)
