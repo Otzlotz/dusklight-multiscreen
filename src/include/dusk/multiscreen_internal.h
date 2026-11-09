@@ -702,6 +702,13 @@ void drawListScrollHint(f32 x1, f32 y0, f32 y1, f32 scroll, f32 maxScroll, f32 v
 // s_mapRenderScale (= 1/zoom) widens the renderer's window via
 // mapViewAdjust so the texture covers more world.
 extern std::atomic<int> s_mapPinchDeltaMilli;
+// Where on the canvas (px) the last zoom gesture happened, so the map zooms about that point
+// instead of its centre. Negative = none (zoom buttons: the centre). Set before the matching
+// s_mapPinchDeltaMilli step; the map draw takes it with takeZoomFocus.
+extern std::atomic<f32> s_mapZoomFocusX;
+extern std::atomic<f32> s_mapZoomFocusY;
+// True with the focus point (and clears it) when a gesture set one.
+bool takeZoomFocus(f32* o_x, f32* o_y);
 // Mouse wheel waiting for processDragTouch: notches x1000 and the pointer (packed like
 // s_touchPos).
 extern std::atomic<int> s_wheelNotchMilli;

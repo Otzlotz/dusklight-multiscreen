@@ -32,7 +32,9 @@ void nextPage();
 void touchEvent(int action, float u, float v);
 
 // Pinch gesture on the second screen (MAP page zoom). Thread-safe.
-void pinchZoom(float factor);
+// u, v: where the pinch is (0..1 across the picture), so the map zooms about that point; negative
+// = the map centre.
+void pinchZoom(float factor, float u = -1.0f, float v = -1.0f);
 
 // Mouse wheel at (u, v) on the second screen, in notches (positive = away from the user).
 // Zooms the map under the pointer, scrolls the list or reader under it, does nothing elsewhere.

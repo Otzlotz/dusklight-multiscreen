@@ -925,6 +925,8 @@ void processWheel(f32 w, f32 h) {
         return;
     }
     if (s_page.load() == PAGE_MAP && !guideIsOpen()) {
+        s_mapZoomFocusX.store(tx);
+        s_mapZoomFocusY.store(ty);
         s_mapPinchDeltaMilli.fetch_add((int)((std::pow(1.1f, notches) - 1.0f) * 1000.0f));
         s_mapResetGlide = false;
         return;

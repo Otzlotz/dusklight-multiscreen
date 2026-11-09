@@ -196,6 +196,19 @@ f32 s_itemInfoBtnRect[4];
 f32 s_scrollItemInfo = 0.0f;
 
 std::atomic<int> s_mapPinchDeltaMilli{0};
+std::atomic<f32> s_mapZoomFocusX{-1.0f};
+std::atomic<f32> s_mapZoomFocusY{-1.0f};
+
+bool takeZoomFocus(f32* o_x, f32* o_y) {
+    const f32 x = s_mapZoomFocusX.exchange(-1.0f);
+    const f32 y = s_mapZoomFocusY.exchange(-1.0f);
+    if (x < 0.0f || y < 0.0f) {
+        return false;
+    }
+    *o_x = x;
+    *o_y = y;
+    return true;
+}
 std::atomic<int> s_wheelNotchMilli{0};
 std::atomic<uint32_t> s_wheelPos{0};
 f32 s_mapZoom = 1.0f;
@@ -673,12 +686,16 @@ void touchEvent(int action, float u, float v) {
     }
 }
 
-void pinchZoom(float factor) {
+void pinchZoom(float factor, float u, float v) {
     if (guideIsOpen()) {
         return;  // the reader has the window; a pinch must not reach the map
     }
     // Same rule as the pan: the gesture has to have started over the map.
     if (s_downOnContent && factor > 0.2f && factor < 5.0f) {
+        if (u >= 0.0f && v >= 0.0f) {
+            s_mapZoomFocusX.store(std::min(u, 1.0f) * s_canvasW);
+            s_mapZoomFocusY.store(std::min(v, 1.0f) * s_canvasH);
+        }
         s_mapPinchDeltaMilli.fetch_add((int)((factor - 1.0f) * 1000.0f));
         // A manual pinch takes the view back from the reset glide (benign
         // cross-thread bool clear, like the other gesture flags).
@@ -1530,8 +1547,10 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
 
     // Below the controller cluster: tears of light OR dungeon icons — they
     // never appear at the same time.
-    drawDungeonIcons(x1 - 44.0f, h - TABS_H - 124.0f);
-    drawVesselOfLight(md, x1, h);
+    if (!dualscreen::minimalHud()) {
+        drawDungeonIcons(x1 - 44.0f, h - TABS_H - 124.0f);
+        drawVesselOfLight(md, x1, h);
+    }
 
     const f32 cy0 = HEARTS_H + 8.0f;
     const f32 cy1 = h - TABS_H - 6.0f;
@@ -1542,7 +1561,9 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
     // without this Cinematic would have no visible oxygen meter on either
     // screen. Oxygen only: the top bar already carries the compact oil gauge
     // in this layout.
-    drawMeterBar(16.0f, w - 158.0f - 16.0f, cy0 + 11.0f, 14.0f, false);
+    if (!dualscreen::minimalHud()) {
+        drawMeterBar(16.0f, w - 158.0f - 16.0f, cy0 + 11.0f, 14.0f, false);
+    }
 
     // Tab bar below the content window.
     constexpr GXColor COL_SCRIM = {11, 10, 8, 170};
@@ -1562,11 +1583,12 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
     s_transformBtnRect[0] = 0.0f;
     s_transformBtnRect[2] = 0.0f;
     f32 bandY = h - 17.0f;
-    const f32 statusH = drawStatusCorner(x1, bandY);
+    const bool minimal = dualscreen::minimalHud();
+    const f32 statusH = minimal ? 0.0f : drawStatusCorner(x1, bandY);
     if (statusH > 0.0f) {
         bandY -= statusH + BAND_GAP_STATUS;
     }
-    const f32 dpadH = drawDpadGlyph(md, x1, bandY);
+    const f32 dpadH = minimal ? 0.0f : drawDpadGlyph(md, x1, bandY);
     if (dpadH > 0.0f) {
         bandY -= dpadH + BAND_GAP;
     }

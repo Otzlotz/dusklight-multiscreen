@@ -229,7 +229,8 @@ void on_finger(void* raw) {
             if (s_pinching && s_fingerCount == 2) {
                 const float d = finger_distance();
                 if (s_pinchDist > 1.0f && d > 1.0f) {
-                    push(kPinch, 0.0f, 0.0f, d / s_pinchDist);
+                    push(kPinch, (s_fingers[0].x + s_fingers[1].x) * 0.5f,
+                        (s_fingers[0].y + s_fingers[1].y) * 0.5f, d / s_pinchDist);
                     s_pinchDist = d;
                 }
             }
@@ -399,7 +400,7 @@ size_t drain(TouchEvent* out, size_t max, uint32_t pictureW, uint32_t pictureH) 
         const bool onPicture =
             layout::target_to_source(e.x, e.y, pw, ph, e.windowW, e.windowH, u, v);
         if (e.action == kPinch) {
-            out[n++] = TouchEvent{kPinch, 0.0f, 0.0f, e.notches};  // a factor, anywhere
+            out[n++] = TouchEvent{kPinch, u, v, e.notches};  // a factor, about the fingers' middle
             continue;
         }
         if (e.action == 3) {

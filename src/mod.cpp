@@ -100,7 +100,7 @@ void pump_input() {
         if (events[i].action == dsc::desktop::kWheel) {
             dusk::companion::wheelEvent(events[i].u, events[i].v, events[i].notches);
         } else if (events[i].action == dsc::desktop::kPinch) {
-            dusk::companion::pinchZoom(events[i].notches);
+            dusk::companion::pinchZoom(events[i].notches, events[i].u, events[i].v);
         } else {
             dusk::companion::touchEvent(events[i].action, events[i].u, events[i].v);
         }

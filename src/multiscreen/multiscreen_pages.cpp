@@ -393,17 +393,30 @@ f32 mapXSign() {
 
 // Apply this frame's pinch/drag to the dungeon render view. Consumes the
 // pending gesture deltas; dmapUpdate picks the result up next frame.
-void dmapApplyGestures(f32 drawW) {
+void dmapApplyGestures(f32 drawW, f32 midX, f32 midY) {
     // Pinch scales the real render zoom; drag pans the render center (content
     // follows the finger). All world <-> canvas math uses the LOGICAL texel
     // size — the timg's pixel size carries the PC resolution boost.
     const int pinchMilli = s_mapPinchDeltaMilli.exchange(0);
     if (pinchMilli != 0) {
+        const f32 zoomBefore = s_dmapZoom;
         s_dmapZoom *= 1.0f + (f32)pinchMilli / 1000.0f;
         if (s_dmapZoom < 1.0f) {
             s_dmapZoom = 1.0f;
         } else if (s_dmapZoom > 4.0f) {
             s_dmapZoom = 4.0f;
+        }
+        // Zoom about the gesture's point: the world under it stays under it. Zooming by
+        // zoomBefore -> s_dmapZoom shrinks the cm per canvas px by that ratio.
+        f32 fx = 0.0f;
+        f32 fy = 0.0f;
+        if (takeZoomFocus(&fx, &fy) && s_dmapCmPerTexel > 0.0f && drawW > 0.0f &&
+            zoomBefore != s_dmapZoom)
+        {
+            const f32 perPxBefore = s_dmapCmPerTexel * (f32)DMAP_TEX_SIZE / drawW;
+            const f32 perPxAfter = perPxBefore * zoomBefore / s_dmapZoom;
+            s_dmapOffX += (fx - midX) * mapXSign() * (perPxBefore - perPxAfter);
+            s_dmapOffZ += (fy - midY) * (perPxBefore - perPxAfter);
         }
         // Manual zoom = free look, like a drag.
         s_dmapFollow = false;
@@ -734,7 +747,7 @@ bool drawDungeonMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     const f32 by = dusk::dualscreen::mainHudRestored()
         ? y0 : y0 + (availH - drawH) * 0.5f;
 
-    dmapApplyGestures(drawW);
+    dmapApplyGestures(drawW, bx + drawW * 0.5f, by + drawH * 0.5f);
 
     // Scissor the MAP RECT, not the whole available area: the contain-fitted
     // square texture leaves empty bands in a non-square window, and overlays
@@ -1330,6 +1343,10 @@ void drawMiniMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     // Gesture view: consume the accumulated pinch delta, clamp the zoom,
     // and clamp the pan so the map can't be dragged out of the window.
     const int pinchMilli = s_mapPinchDeltaMilli.exchange(0);
+    const f32 zoomBefore = s_mapZoom;
+    f32 focusX = 0.0f;
+    f32 focusY = 0.0f;
+    bool haveFocus = false;
     if (pinchMilli != 0) {
         s_mapZoom *= 1.0f + (f32)pinchMilli / 1000.0f;
         if (s_mapZoom < 0.34f) {
@@ -1337,6 +1354,7 @@ void drawMiniMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         } else if (s_mapZoom > 3.0f) {
             s_mapZoom = 3.0f;
         }
+        haveFocus = takeZoomFocus(&focusX, &focusY);
     }
     // Zoom-in magnifies the texture; zoom-out widens the renderer's world
     // window instead (mapViewAdjust multiplies its cm-per-texel), so the
@@ -1350,6 +1368,22 @@ void drawMiniMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     const f32 drawW = texW * scale;
     const f32 drawH = texH * scale;
 
+    // Zoom about the gesture's point: the world under it stays under it. Pixels per world cm
+    // is proportional to the zoom (zoom-in magnifies, zoom-out widens the window), so the
+    // render centre moves by what the point's offset from the window centre covers before and
+    // after.
+    if (haveFocus && zoomBefore != s_mapZoom && map->getTexelPerCm() > 0.0f) {
+        const f32 worldW =
+            (f32)ga::cast(map)->getTexSizeX() / map->getTexelPerCm() * s_mapRenderScale;
+        const f32 worldH = (f32)map->getTexSizeY() / map->getTexelPerCm() * s_mapRenderScale;
+        if (worldW > 0.0f && worldH > 0.0f) {
+            const f32 ppcX = drawW / worldW;  // after the zoom
+            const f32 ppcZ = drawH / worldH;
+            const f32 k = 1.0f - zoomBefore / s_mapZoom;
+            s_mapViewOffX += (focusX - (x0 + availW * 0.5f)) * mapXSign() / ppcX * k;
+            s_mapViewOffZ += (focusY - (y0 + availH * 0.5f)) / ppcZ * k;
+        }
+    }
     miniMapApplyPan(map, drawW, drawH);
 
     setWinScissor(x0, y0, x0 + availW, y0 + availH);
@@ -1725,10 +1759,15 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
 
     // Gestures: the same pinch/wheel/zoom-button accumulator and drag pan the minimap uses.
     const int pinchMilli = s_mapPinchDeltaMilli.exchange(0);
+    const f32 worldZoomBefore = s_worldZoom;
+    f32 focusX = 0.0f;
+    f32 focusY = 0.0f;
+    bool haveFocus = false;
     if (pinchMilli != 0) {
         s_worldZoom *= 1.0f + (f32)pinchMilli / 1000.0f;
         s_worldResetting = false;
         s_worldFocusing = false;
+        haveFocus = takeZoomFocus(&focusX, &focusY);
     }
     if (s_mapPanX != 0.0f || s_mapPanY != 0.0f) {
         s_worldPanX += s_mapPanX;
@@ -1757,6 +1796,13 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         }
     }
     s_worldZoom = s_worldZoom < 1.0f ? 1.0f : (s_worldZoom > 8.0f ? 8.0f : s_worldZoom);
+    // Zoom about the gesture's point: the picture is centred on the window plus the pan, so the
+    // point stays put when the pan moves by its offset from that centre times (1 - new/old).
+    if (haveFocus && worldZoomBefore > 0.0f && worldZoomBefore != s_worldZoom) {
+        const f32 k = 1.0f - s_worldZoom / worldZoomBefore;
+        s_worldPanX += (focusX - ((x0 + x1) * 0.5f + s_worldPanX)) * k;
+        s_worldPanY += (focusY - ((y0 + y1) * 0.5f + s_worldPanY)) * k;
+    }
 
     // Fit the union of all region pictures into the window, then zoom and pan.
     f32 minX = s_worldRegions[0].minX;

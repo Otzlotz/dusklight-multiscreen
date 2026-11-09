@@ -19,6 +19,7 @@ ConfigVarHandle g_haptics = 0;
 ConfigVarHandle g_fpsOnCompanion = 0;
 ConfigVarHandle g_guideEnabled = 0;
 ConfigVarHandle g_keepMainHud = 0;
+ConfigVarHandle g_minimalHud = 0;
 ConfigVarHandle g_trackerChecks = 0;
 ConfigVarHandle g_trackerPort = 0;
 
@@ -40,6 +41,9 @@ void sync_from_config() {
     }
     if (svc_config->get_bool(mod_ctx, g_keepMainHud, &b) == MOD_OK) {
         dusk::dualscreen::setMainHudKept(b);
+    }
+    if (svc_config->get_bool(mod_ctx, g_minimalHud, &b) == MOD_OK) {
+        dusk::dualscreen::setMinimalHud(b);
     }
     if (svc_config->get_bool(mod_ctx, g_trackerChecks, &b) == MOD_OK) {
         dsc::tracker::set_enabled(b);
@@ -143,6 +147,13 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
     if (r != MOD_OK) {
         return r;
     }
+    r = add_bound(panel, UI_CONTROL_TOGGLE, "Minimal HUD",
+        "Show only the hearts and the buttons on the second screen: no rupee, key or oil "
+        "counters, gauges, dungeon icons, vessel of light, FPS or d-pad hint.",
+        g_minimalHud);
+    if (r != MOD_OK) {
+        return r;
+    }
     r = add_bound(panel, UI_CONTROL_TOGGLE, "FPS counter on bottom screen",
         "Draw the frame-rate counter on the companion instead of the main screen.",
         g_fpsOnCompanion);
@@ -174,6 +185,7 @@ bool init() {
         !register_bool("fps_on_companion", false, g_fpsOnCompanion) ||
         !register_bool("guide_enabled", true, g_guideEnabled) ||
         !register_bool("keep_main_hud", false, g_keepMainHud) ||
+        !register_bool("minimal_hud", false, g_minimalHud) ||
         !register_bool("tracker_checks", true, g_trackerChecks) ||
         !register_int("tracker_port", dsc::tracker::kDefaultPort, g_trackerPort))
     {

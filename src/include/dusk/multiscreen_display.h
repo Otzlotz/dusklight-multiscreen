@@ -61,6 +61,10 @@ bool mainHudActive();
 // "Keep HUD on main screen": the game's HUD stays on the main screen untouched (for HUD mods
 // that restyle it); the companion still shows its own copy. Only the main-screen hooks read it.
 bool mainHudKept();
+// Minimal HUD: the dashboard keeps only the hearts and the buttons; counters, gauges, dungeon
+// icons, the vessel of light, the status readouts and the d-pad hint are left out.
+bool minimalHud();
+void setMinimalHud(bool minimal);
 void setMainHudKept(bool kept);
 
 // Cinematic safety net: latched true while Link's health is low enough that
