@@ -466,12 +466,20 @@ def run(exe, workdir, shots_dir):
         check(code == 0 and "[result] errors=0" in log, f"clean shutdown (exit {code})")
         check("[tracker] available" not in log,
               "without an Item Tracker running, no checks are claimed")
+        check("[tptracker] not available" in log,
+              "without TPTracker's service, its source reports itself absent")
 
         # ---------------- run 3: randomizer tracker ----------------
         print("run 3: randomizer tracker integration")
         fake = FakeTracker()
         try:
-            host = Host(exe, display, workdir, config, ("--tracker-port", str(fake.port)))
+            host = Host(exe, display, workdir, config,
+                        ("--tracker-port", str(fake.port), "--fake-tptracker"))
+            tp = host.wait_log(r"\[tptracker\] (\d+) markers: accessible=(\d+) unknown=(\d+) "
+                               r"inaccessible=(\d+) done=(\d+) floor1=(-?\d+)")
+            check(tp is not None and tp.groups() == ("3", "1", "0", "1", "1", "1"),
+                  f"TPTracker's service reads as markers with reachability: "
+                  f"{tp.groups() if tp else None}")
             got = host.wait_log(r"\[tracker\] available, (\d+) checks in D_MN05", timeout=20)
             check(got is not None and got.group(1) == "2",
                   f"places fetched from the tracker: {got.group(1) if got else None} checks in D_MN05")

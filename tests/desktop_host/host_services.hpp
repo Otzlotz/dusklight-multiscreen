@@ -50,6 +50,8 @@ void shutdown_services();
 std::string config_dump();
 uint64_t find_config_var(const std::string& name);  // 0 if not registered
 size_t live_window_count();
+// Installs a stand-in TPTracker checks service (three Forest Temple checks).
+void enable_fake_tptracker();
 bool mod_windows_unfocusable();  // every mod window refuses keyboard focus
 
 }  // namespace host

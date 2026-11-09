@@ -71,6 +71,7 @@ add_executable(desktop_host
         ${_root}/src/present.cpp
         ${_root}/src/tracker/tracker_client.cpp
         ${_root}/src/tracker/tracker_protocol.cpp
+        ${_root}/src/tracker/tptracker_source.cpp
 )
 target_include_directories(desktop_host PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"

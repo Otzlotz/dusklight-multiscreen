@@ -2,6 +2,7 @@
 #include "hooks.hpp"
 #include "slots.hpp"
 #include "present.hpp"
+#include "tracker/tptracker_api.h"
 #include "tracker/tracker_client.hpp"
 #ifdef __ANDROID__
 #include "jni_bridge.hpp"
@@ -46,6 +47,8 @@ IMPORT_SERVICE(UiService, svc_ui);
 IMPORT_SERVICE(WindowService, svc_window);
 // Optional: only the randomizer tracker integration talks to the network (src/tracker).
 IMPORT_OPTIONAL_SERVICE(NetService, svc_net);
+// Optional: TPTracker's checks with reachability, once it exports this (proposed) service.
+IMPORT_OPTIONAL_SERVICE(TpTrackerChecksService, svc_tptracker);
 
 // ---- shims the ported companion code links against ----
 

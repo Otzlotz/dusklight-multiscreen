@@ -6,6 +6,7 @@
 #include "mods/svc/hook.h"
 #include "mods/svc/log.h"
 #include "mods/svc/net.h"
+#include "tracker/tptracker_api.h"
 #include "mods/svc/ui.h"
 #include "mods/svc/window.h"
 
@@ -36,6 +37,10 @@ const GfxService* svc_gfx = nullptr;
 const UiService* svc_ui = nullptr;
 const HookService* svc_hook = nullptr;
 const NetService* svc_net = nullptr;
+const TpTrackerChecksService* svc_tptracker = nullptr;
+
+// The fake TPTracker service; installed into svc_tptracker by enable_fake_tptracker().
+const TpTrackerChecksService* s_fakeTptracker = nullptr;
 
 // The host's own errors (validation errors, failed presents) are counted here; the self-test
 // requires zero.
@@ -827,6 +832,31 @@ void install_services(const Gpu& gpu, const std::filesystem::path& configFile) {
     net.send = net_send;
     net.close = net_close;
     svc_net = &net;
+
+    // A stand-in for TPTracker's proposed checks service (tptracker_api.h): three checks in the
+    // Forest Temple, one reachable, one not, one collected; installed only with --fake-tptracker.
+    static TpTrackerChecksService tp{};
+    tp.header = SERVICE_HEADER(TpTrackerChecksService, TPTRACKER_CHECKS_SERVICE_MAJOR,
+        TPTRACKER_CHECKS_SERVICE_MINOR);
+    tp.revision = [](ModContext*) -> uint32_t { return 1; };
+    tp.stage_checks = [](ModContext*, const char* stage, TpTrackerCheck* out, uint32_t capacity,
+                          uint32_t* outCount) -> ModResult {
+        static const TpTrackerCheck kChecks[] = {
+            {sizeof(TpTrackerCheck), "Forest Temple Entrance Vines Chest", 100.0f, 200.0f, 0,
+                TPTRACKER_CHECK_ACCESSIBLE, {}},
+            {sizeof(TpTrackerCheck), "Forest Temple Big Key Chest", -50.0f, 10.0f, 1,
+                TPTRACKER_CHECK_INACCESSIBLE, {}},
+            {sizeof(TpTrackerCheck), "Forest Temple Lobby Chest", 0.0f, 0.0f, 0,
+                TPTRACKER_CHECK_OBTAINED, {}},
+        };
+        const uint32_t total = std::strcmp(stage, "D_MN05") == 0 ? 3u : 0u;
+        for (uint32_t i = 0; i < total && i < capacity && out != nullptr; i++) {
+            out[i] = kChecks[i];
+        }
+        *outCount = capacity == 0 ? total : std::min(total, capacity);
+        return MOD_OK;
+    };
+    s_fakeTptracker = &tp;
 }
 
 bool pump_events() {
@@ -958,6 +988,10 @@ std::string config_dump() {
             << ' ';
     }
     return out.str();
+}
+
+void enable_fake_tptracker() {
+    svc_tptracker = s_fakeTptracker;
 }
 
 uint64_t find_config_var(const std::string& name) {

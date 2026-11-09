@@ -22,6 +22,8 @@
 //                true/false for toggles), e.g. --set 60:window_borderless=true
 //     --control  poll FILE every frame for appended commands: "set NAME=VALUE" (as --set,
 //                applied immediately) or "quit" (clean shutdown). Used by selftest.py.
+//     --fake-tptracker  install a stand-in TPTracker checks service and print what the
+//                companion's TPTracker source reads from it: "[tptracker] ..." (src/tracker)
 //     --tracker-port N  where the randomizer tracker client looks (src/tracker); prints
 //                "[tracker] available <stages> stages, <checks> in D_MN05" once it has the places
 //
@@ -33,6 +35,7 @@
 #include "canvas_layout.hpp"
 #include "desktop_window.hpp"
 #include "present.hpp"
+#include "tracker/check_markers.hpp"
 #include "tracker/tracker_client.hpp"
 
 #include "mods/service.hpp"
@@ -247,6 +250,7 @@ int main(int argc, char** argv) {
     std::string configFile;
     std::string controlFile;
     int trackerPort = 0;
+    bool fakeTptracker = false;
     std::vector<ScheduledSet> sets;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -254,6 +258,8 @@ int main(int argc, char** argv) {
             maxFrames = std::atoi(argv[++i]);
         } else if (arg == "--config" && i + 1 < argc) {
             configFile = argv[++i];
+        } else if (arg == "--fake-tptracker") {
+            fakeTptracker = true;
         } else if (arg == "--tracker-port" && i + 1 < argc) {
             trackerPort = std::atoi(argv[++i]);
         } else if (arg == "--control" && i + 1 < argc) {
@@ -306,6 +312,24 @@ int main(int argc, char** argv) {
 
     if (trackerPort > 0) {
         dsc::tracker::set_port(trackerPort);
+    }
+    {
+        // The companion's TPTracker source, as the map would call it.
+        if (fakeTptracker) {
+            host::enable_fake_tptracker();
+        }
+        std::vector<dsc::tracker::MapMarker> markers;
+        if (dsc::tracker::tptracker_markers("D_MN05", markers)) {
+            int counts[4] = {};
+            for (const auto& m : markers) {
+                counts[static_cast<int>(m.state)]++;
+            }
+            std::printf("[tptracker] %zu markers: accessible=%d unknown=%d inaccessible=%d "
+                        "done=%d floor1=%d\n", markers.size(), counts[0], counts[1], counts[2],
+                counts[3], markers.size() > 1 ? markers[1].floor : -99);
+        } else {
+            std::printf("[tptracker] not available\n");
+        }
     }
     bool trackerReported = false;
 

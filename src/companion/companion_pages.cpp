@@ -3,6 +3,7 @@
 
 #include "dusk/companion.h"
 #include "dusk/companion_internal.h"
+#include "../tracker/check_markers.hpp"
 #include "../tracker/tracker_client.hpp"
 #include "dusk/companion_strings.h"
 #include "dusk/achievements.h"
@@ -446,13 +447,17 @@ void dmapFloorFadeOverlay(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor)
 
 // Floor icons and the player arrow, drawn over the rendered floor in the
 // same affine the render used.
-// ---- Randomizer checks (Dusklight Item Tracker) --------------------------------------------
+// ---- Randomizer checks (TPTracker or Dusklight Item Tracker) --------------------------------
 //
-// With the "Dusklight Item Tracker" mod running, every randomizer check of the current stage is
-// marked on the map: gold while open, grey once collected. Where the checks are comes from the
-// tracker (src/tracker, over loopback HTTP); whether one is collected is read here from the save,
-// with the same flags the tracker uses: a chest's box bit, a lying item's item bit, a poe's
-// switch. Positions are in the maps' own coordinates. Not yet checked against the real game.
+// Every randomizer check of the current stage, marked on the map. Two sources, best first:
+//   - TPTracker, through its (proposed) service (src/tracker/tptracker_api.h): position plus
+//     whether the check is reachable with the current items and seed settings. Until TPTracker
+//     exports that service this source is simply absent.
+//   - The Dusklight Item Tracker, over loopback HTTP (src/tracker/tracker_client): positions only;
+//     collected is read here from the save with the flags its key names (chest box, item bit,
+//     poe switch), so a check is either open or done.
+// Gold: reachable (or open, reachability unknown). Pale gold: TPTracker cannot tell. Dark grey:
+// not reachable yet. Small grey: collected. Not yet checked against the real game.
 
 bool trackerCheckCollected(const dsc::tracker::CheckPlace& place,
     const dsc::tracker::CheckRef& ref) {
@@ -468,15 +473,60 @@ bool trackerCheckCollected(const dsc::tracker::CheckPlace& place,
     }
 }
 
+// The current stage's markers from the best source there is (see above); empty when none.
+const std::vector<dsc::tracker::MapMarker>& currentStageMarkers() {
+    static std::vector<dsc::tracker::MapMarker> markers;
+    const char* stage = dComIfGp_getStartStageName();
+    if (dsc::tracker::tptracker_markers(stage, markers)) {
+        return markers;
+    }
+    markers.clear();
+    const std::vector<dsc::tracker::CheckPlace>* places =
+        dsc::tracker::available() ? dsc::tracker::places_for(stage) : NULL;
+    if (places != NULL) {
+        markers.reserve(places->size());
+        for (const dsc::tracker::CheckPlace& place : *places) {
+            const dsc::tracker::CheckRef ref = dsc::tracker::parse_check_key(place.key);
+            dsc::tracker::MapMarker m;
+            m.x = place.x;
+            m.z = place.z;
+            m.floor = place.floor;
+            m.state = trackerCheckCollected(place, ref) ? dsc::tracker::MarkerState::Done
+                                                        : dsc::tracker::MarkerState::Accessible;
+            markers.push_back(m);
+        }
+    }
+    return markers;
+}
+
 // A small diamond drawn as geometry (stacked rects), so it stays crisp at any zoom.
-void drawCheckMarker(f32 x, f32 y, bool collected) {
+void drawCheckMarker(f32 x, f32 y, dsc::tracker::MarkerState state) {
     constexpr GXColor kOutline = {24, 22, 18, 235};
-    constexpr GXColor kOpen = {240, 200, 90, 255};
+    constexpr GXColor kReachable = {240, 200, 90, 255};
+    constexpr GXColor kUnknown = {196, 178, 128, 230};
+    constexpr GXColor kBlocked = {92, 90, 86, 230};
     constexpr GXColor kDone = {130, 126, 116, 200};
-    const f32 r = collected ? 4.0f : 6.0f;
+    f32 r = 6.0f;
+    GXColor fill = kReachable;
+    switch (state) {
+    case dsc::tracker::MarkerState::Unknown:
+        r = 5.0f;
+        fill = kUnknown;
+        break;
+    case dsc::tracker::MarkerState::Inaccessible:
+        r = 5.0f;
+        fill = kBlocked;
+        break;
+    case dsc::tracker::MarkerState::Done:
+        r = 4.0f;
+        fill = kDone;
+        break;
+    default:
+        break;
+    }
     for (int pass = 0; pass < 2; pass++) {
         const f32 rr = pass == 0 ? r + 1.5f : r;
-        const GXColor col = pass == 0 ? kOutline : (collected ? kDone : kOpen);
+        const GXColor col = pass == 0 ? kOutline : fill;
         constexpr int kSteps = 4;
         for (int i = 0; i < kSteps; i++) {
             const f32 half = rr * (f32)(kSteps - i) / (f32)kSteps;  // widest in the middle
@@ -489,32 +539,26 @@ void drawCheckMarker(f32 x, f32 y, bool collected) {
 }
 
 // Draws the current stage's checks through `project` (map coordinates -> screen; false when off
-// the drawn map). floor: only checks on this floor; INT32_MIN for any floor.
+// the drawn map). floor: only checks on this floor (checks without a floor always); INT32_MIN for
+// any floor.
 template <typename Project>
 void drawTrackerChecks(Project project, int floor) {
-    if (!dsc::tracker::available()) {
+    const std::vector<dsc::tracker::MapMarker>& markers = currentStageMarkers();
+    if (markers.empty()) {
         return;
     }
-    const std::vector<dsc::tracker::CheckPlace>* places =
-        dsc::tracker::places_for(dComIfGp_getStartStageName());
-    if (places == NULL) {
-        return;
-    }
-    // Collected first, so open checks are drawn on top where they overlap.
-    for (int pass = 0; pass < 2; pass++) {
-        for (const dsc::tracker::CheckPlace& place : *places) {
-            if (floor != INT32_MIN && place.floor != floor) {
+    for (int rank = 0; rank <= 3; rank++) {
+        for (const dsc::tracker::MapMarker& m : markers) {
+            if (dsc::tracker::marker_draw_rank(m.state) != rank) {
                 continue;
             }
-            const dsc::tracker::CheckRef ref = dsc::tracker::parse_check_key(place.key);
-            const bool collected = trackerCheckCollected(place, ref);
-            if ((pass == 0) != collected) {
+            if (floor != INT32_MIN && m.floor != INT_MIN && m.floor != floor) {
                 continue;
             }
             f32 sx = 0.0f;
             f32 sy = 0.0f;
-            if (project(place.x, place.z, &sx, &sy)) {
-                drawCheckMarker(sx, sy, collected);
+            if (project(m.x, m.z, &sx, &sy)) {
+                drawCheckMarker(sx, sy, m.state);
             }
         }
     }

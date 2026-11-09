@@ -156,6 +156,17 @@ How it works (`src/tracker/`):
 - `tracker_protocol.cpp` (HTTP parsing, the JSON, the keys) has unit tests; the desktop self-test
   runs the client against a fake tracker. Not yet checked against the real tracker in the game.
 
+### With reachability: TPTracker
+
+[TPTracker](https://github.com/mtrevor2/TP_Tracker) (mikey022, also in the mod installer) works out
+which checks are reachable with your items and seed settings. It does not share that with other
+mods yet, so this repository proposes a small service for it
+([`integrations/tptracker/README.md`](integrations/tptracker/README.md), interface in
+`src/tracker/tptracker_api.h`). The companion already imports it as optional: as soon as TPTracker
+exports it, the map shows **gold** for reachable, **pale gold** for unknown, **dark grey** for not
+reachable yet and **small grey** for collected, and prefers it over the Item Tracker. Until then
+nothing changes.
+
 ## Upstream issues (SiggeMcKvack/dusklight-dualscreen-companion)
 
 | Issue | Status here |

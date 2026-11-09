@@ -71,3 +71,9 @@ add_executable(tracker_protocol_tests tracker_protocol_test.cpp ../src/tracker/t
 target_include_directories(tracker_protocol_tests PRIVATE ../src)
 target_link_libraries(tracker_protocol_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
 gtest_discover_tests(tracker_protocol_tests)
+
+# Marker states for randomizer checks (header-only).
+add_executable(check_markers_tests check_markers_test.cpp)
+target_include_directories(check_markers_tests PRIVATE ../src)
+target_link_libraries(check_markers_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(check_markers_tests)
