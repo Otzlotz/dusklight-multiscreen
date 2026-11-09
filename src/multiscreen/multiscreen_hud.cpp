@@ -339,9 +339,9 @@ void drawItemCluster(f32 x1, f32 y0) {
     // X raised and Y lowered so each sits vertically centered in its equip
     // lane; B (and A) pushed down to keep the diamond proportional.
     const Entry entries[] = {
-        {2, ICON_SLOT_XITEM, wolf ? (u8)dItemNo_NONE_e : dComIfGp_getSelectItem(0), -92.0 * k, -4.0 * k},
-        {3, ICON_SLOT_YITEM, wolf ? (u8)dItemNo_NONE_e : dComIfGp_getSelectItem(1), -126.0 * k, 42.0 * k},
-        {1, ICON_SLOT_BITEM, wolf ? (u8)dItemNo_NONE_e : bItem, -92.0 * k, 86.0 * k},
+        {2, ICON_SLOT_XITEM, wolf ? (u8)dItemNo_NONE_e : dComIfGp_getSelectItem(0), -92.0f * k, -4.0f * k},
+        {3, ICON_SLOT_YITEM, wolf ? (u8)dItemNo_NONE_e : dComIfGp_getSelectItem(1), -126.0f * k, 42.0f * k},
+        {1, ICON_SLOT_BITEM, wolf ? (u8)dItemNo_NONE_e : bItem, -92.0f * k, 86.0f * k},
     };
     // The game hides X/Y whenever a menu window is up — except the item
     // wheel, where X/Y are the equip targets and stay visible.
