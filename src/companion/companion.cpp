@@ -210,6 +210,9 @@ f32 s_mapResetRect[4];
 f32 s_mapZoomInRect[4];
 f32 s_mapZoomOutRect[4];
 bool s_mapWorldView = false;
+bool s_worldTapReq = false;
+f32 s_worldTapX = 0.0f;
+f32 s_worldTapY = 0.0f;
 f32 s_mapWorldToggleRect[4];
 
 bool s_dmapAvailable = false;

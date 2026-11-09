@@ -1388,6 +1388,7 @@ struct WorldRegion {
     f32 minZ = 0.0f;
     f32 maxX = 0.0f;
     f32 maxZ = 0.0f;
+    char name[64] = {};          // the region's title (field.dat mTitleName), in the game's language
 };
 
 constexpr int WORLD_REGION_MAX = 8;
@@ -1400,6 +1401,12 @@ f32 s_worldZoom = 1.0f;
 f32 s_worldPanX = 0.0f;
 f32 s_worldPanY = 0.0f;
 bool s_worldResetting = false;
+
+// Region selection: tapping a region glides the view onto it and names it; tapping it again,
+// empty space or Reset goes back to the whole world. A pinch or drag stops the glide but keeps
+// the selection.
+int s_worldSel = -1;          // index into s_worldRegions, -1 = whole world
+bool s_worldFocusing = false;  // gliding toward the selected region
 
 void loadWorldRegions() {
     if (s_worldLoadTried) {
@@ -1453,6 +1460,7 @@ void loadWorldRegions() {
         w.maxX = cx + halfW;
         w.minZ = cz - halfH;
         w.maxZ = cz + halfH;
+        dMeter2Info_getString(r.mTitleName, w.name, NULL);
     }
 }
 
@@ -1520,6 +1528,7 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     if (pinchMilli != 0) {
         s_worldZoom *= 1.0f + (f32)pinchMilli / 1000.0f;
         s_worldResetting = false;
+        s_worldFocusing = false;
     }
     if (s_mapPanX != 0.0f || s_mapPanY != 0.0f) {
         s_worldPanX += s_mapPanX;
@@ -1527,9 +1536,12 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         s_mapPanX = 0.0f;
         s_mapPanY = 0.0f;
         s_worldResetting = false;
+        s_worldFocusing = false;
     }
     if (s_mapResetGlide) {
         s_worldResetting = true;  // Reset tapped (the flag itself is the minimap's to clear)
+        s_worldFocusing = false;
+        s_worldSel = -1;
     }
     if (s_worldResetting) {
         s_worldZoom += (1.0f - s_worldZoom) * ANIM_RATE_FAST;
@@ -1575,6 +1587,74 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     const f32 wcx = (minX + maxX) * 0.5f;
     const f32 wcz = (minZ + maxZ) * 0.5f;
     const f32 sign = mapXSign();  // mirror mode flips the world map with the world
+    const f32 fitPxPerCm = pxPerCm / s_worldZoom;
+
+    // Screen rectangle of region i at the current view.
+    auto regionRect = [&](int i, f32* o_left, f32* o_top, f32* o_w, f32* o_h) {
+        const WorldRegion& r = s_worldRegions[i];
+        const f32 ax = cx + (r.minX - wcx) * sign * pxPerCm;
+        const f32 bx = cx + (r.maxX - wcx) * sign * pxPerCm;
+        *o_left = std::min(ax, bx);
+        *o_top = cy + (r.minZ - wcz) * pxPerCm;
+        *o_w = std::fabs(bx - ax);
+        *o_h = (r.maxZ - r.minZ) * pxPerCm;
+    };
+
+    // A tap (released without dragging, see processDragTouch): select the region under it.
+    // Regions overlap at their edges, so the one whose centre is nearest wins; unreached regions
+    // can be selected too, they are on the map after all.
+    if (s_worldTapReq) {
+        s_worldTapReq = false;
+        int hit = -1;
+        f32 best = 0.0f;
+        for (int i = 0; i < s_worldRegionCount; i++) {
+            f32 l, t, w, h;
+            regionRect(i, &l, &t, &w, &h);
+            if (s_worldTapX < l || s_worldTapX > l + w || s_worldTapY < t || s_worldTapY > t + h) {
+                continue;
+            }
+            const f32 dx = s_worldTapX - (l + w * 0.5f);
+            const f32 dy = s_worldTapY - (t + h * 0.5f);
+            if (hit < 0 || dx * dx + dy * dy < best) {
+                hit = i;
+                best = dx * dx + dy * dy;
+            }
+        }
+        if (hit < 0 || hit == s_worldSel) {
+            s_worldSel = -1;  // empty space, or the selected region again: whole world
+            s_worldFocusing = false;
+            s_worldResetting = true;
+        } else {
+            s_worldSel = hit;
+            s_worldFocusing = true;
+            s_worldResetting = false;
+        }
+        queueSound(Z2SE_SY_CURSOR_OK, HAPTIC_LIGHT);
+    }
+
+    // Glide onto the selected region: the zoom that fits it with a margin, and the pan that puts
+    // its centre in the middle. Eased like the Reset glide; lands exactly.
+    if (s_worldFocusing && s_worldSel >= 0) {
+        const WorldRegion& r = s_worldRegions[s_worldSel];
+        const f32 targetPx = std::min(availW / (r.maxX - r.minX), availH / (r.maxZ - r.minZ)) * 0.9f;
+        const f32 targetZoom = std::max(1.0f, std::min(8.0f, targetPx / fitPxPerCm));
+        const f32 targetPxPerCm = fitPxPerCm * targetZoom;
+        const f32 targetPanX = -(((r.minX + r.maxX) * 0.5f) - wcx) * sign * targetPxPerCm;
+        const f32 targetPanY = -(((r.minZ + r.maxZ) * 0.5f) - wcz) * targetPxPerCm;
+        s_worldZoom += (targetZoom - s_worldZoom) * ANIM_RATE_FAST;
+        s_worldPanX += (targetPanX - s_worldPanX) * ANIM_RATE_FAST;
+        s_worldPanY += (targetPanY - s_worldPanY) * ANIM_RATE_FAST;
+        const f32 dz = targetZoom - s_worldZoom;
+        const f32 dpx = targetPanX - s_worldPanX;
+        const f32 dpy = targetPanY - s_worldPanY;
+        if (dz * dz < 1e-4f && dpx * dpx < 0.25f && dpy * dpy < 0.25f) {
+            s_worldZoom = targetZoom;
+            s_worldPanX = targetPanX;
+            s_worldPanY = targetPanY;
+            s_worldFocusing = false;
+        }
+        // This frame draws with last frame's view; the glide catches up next frame.
+    }
 
     for (int i = 0; i < s_worldRegionCount; i++) {
         const WorldRegion& r = s_worldRegions[i];
@@ -1585,12 +1665,35 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         const f32 w = std::fabs(bx - ax);
         const f32 h = (r.maxZ - r.minZ) * pxPerCm;
         if (worldRegionShown(r.index)) {
-            drawTimgTintedMirror(r.timg, left, top, w, h, 0xFF, 0x00000000u, 0xFFFFFFFFu,
+            // With a region selected the others step back, so the selection reads at a glance.
+            const u8 alpha = (s_worldSel >= 0 && s_worldSel != i) ? 0x90 : 0xFF;
+            drawTimgTintedMirror(r.timg, left, top, w, h, alpha, 0x00000000u, 0xFFFFFFFFu,
                 sign < 0.0f, false);
         } else {
             // Unreached: a black silhouette at half alpha, the game's mUnreachedRegion tint.
             drawTimgTintedMirror(r.timg, left, top, w, h, 0x80, 0x00000000u, 0x000000FFu,
                 sign < 0.0f, false);
+        }
+    }
+
+    // Selected region: a thin frame around it, and its name on a plate at the top.
+    if (s_worldSel >= 0) {
+        f32 l, t, w, h;
+        regionRect(s_worldSel, &l, &t, &w, &h);
+        constexpr GXColor kFrame = {214, 206, 186, 255};  // COL_TAB_ACTIVE
+        constexpr f32 kLine = 2.0f;
+        fillRect(l, t, l + w, t + kLine, kFrame);
+        fillRect(l, t + h - kLine, l + w, t + h, kFrame);
+        fillRect(l, t, l + kLine, t + h, kFrame);
+        fillRect(l + w - kLine, t, l + w, t + h, kFrame);
+        const char* name = s_worldRegions[s_worldSel].name;
+        if (name[0] != 0) {
+            constexpr f32 PLATE_W = 150.0f;
+            constexpr f32 PLATE_H = 24.0f;
+            const f32 px0 = (x0 + x1) * 0.5f - PLATE_W * 0.5f;
+            drawTabPlate(px0, y0 + 32.0f, PLATE_W, PLATE_H, true);
+            drawTextFittedCentered((x0 + x1) * 0.5f, y0 + 32.0f + 17.0f, 13.0f, 8.0f,
+                PLATE_W - 8.0f, TEXT_TAB_ACTIVE, name);
         }
     }
 
@@ -1606,7 +1709,8 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         fillRect(sx - 4.0f, sy - 4.0f, sx + 4.0f, sy + 4.0f, kDot);
     }
 
-    const bool viewMoved = s_worldZoom > 1.01f || s_worldPanX != 0.0f || s_worldPanY != 0.0f;
+    const bool viewMoved = s_worldZoom > 1.01f || s_worldPanX != 0.0f || s_worldPanY != 0.0f ||
+        s_worldSel >= 0;
     drawMapResetButton(x0, x1, y1, viewMoved);
 }
 

@@ -59,7 +59,9 @@ no Android SDK or JDK needed) and copy the `.dusk` into Dusklight's `mods/` fold
   pointer. The map also has - / + buttons beside Reset.
 - **Map: Area / World.** In the field, the switch top-right of the map shows either the local area
   map or the whole world map: the pause map's region pictures, unvisited regions dimmed, with a
-  marker where you are. Zoom, pan and Reset work on both. (Not yet checked in the real game.)
+  marker where you are. Zoom, pan and Reset work on both. Tap a region to glide onto it and see
+  its name; tap it again, empty space or Reset for the whole world. (Not yet checked in the real
+  game.)
 - The window never takes keyboard focus, so clicking it does not pause the game ("Pause on focus
   lost") or take keys away from it.
 

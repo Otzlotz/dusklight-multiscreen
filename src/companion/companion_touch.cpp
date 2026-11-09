@@ -1116,6 +1116,24 @@ void processDragTouch(f32 w, f32 h) {
         s_readerTapCand = -1;
         return;
     }
+    // World map: a tap that stayed within the slop and did not land on one of the map's own
+    // buttons (they act on press, in handleTouch) selects a region. A drag was a pan.
+    if (s_page.load() == PAGE_MAP && s_mapWorldView && s_downOnContent && !guideIsOpen() &&
+        !s_dmapAvailable)
+    {
+        const f32 tdx = tx - s_downX;
+        const f32 tdy = ty - s_downY;
+        const bool onButton = rectHit(s_mapResetRect, s_downX, s_downY) ||
+            rectHit(s_mapZoomInRect, s_downX, s_downY) ||
+            rectHit(s_mapZoomOutRect, s_downX, s_downY) ||
+            rectHit(s_mapWorldToggleRect, s_downX, s_downY) ||
+            rectHit(s_ooccooBtnRect, s_downX, s_downY);
+        if (tdx * tdx + tdy * tdy <= 100.0f && !onButton) {
+            s_worldTapReq = true;
+            s_worldTapX = tx;
+            s_worldTapY = ty;
+        }
+    }
     // Deferred reader-row tap: fires only if the finger stayed within the
     // slop (otherwise the gesture was a scroll). Tapping a row OPENS that
     // entry outright — the context tab is the way home, not the way in, so

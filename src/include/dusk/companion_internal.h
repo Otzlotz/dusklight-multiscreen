@@ -742,6 +742,10 @@ extern f32 s_mapZoomInRect[4];
 extern f32 s_mapZoomOutRect[4];
 // MAP page in the field: the local area map, or the whole world map (pause map regions).
 extern bool s_mapWorldView;
+// A tap on the world map (released without dragging), for its region selection.
+extern bool s_worldTapReq;
+extern f32 s_worldTapX;
+extern f32 s_worldTapY;
 extern f32 s_mapWorldToggleRect[4];
 
 // Dungeon-map view (companion_dmap.cpp): live full-floor render of the
