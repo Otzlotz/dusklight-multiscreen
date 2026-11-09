@@ -323,7 +323,8 @@ int main(int argc, char** argv) {
 
         host::run_present_tasks();
         if (frame % 30 == 0) {
-            std::printf("[frame] %d windows=%zu config: %s\n", frame, host::live_window_count(),
+            std::printf("[frame] %d windows=%zu unfocusable=%d config: %s\n", frame,
+                host::live_window_count(), host::mod_windows_unfocusable() ? 1 : 0,
                 host::config_dump().c_str());
         }
         std::fflush(stdout);

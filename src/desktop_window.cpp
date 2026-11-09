@@ -172,6 +172,11 @@ bool create_window() {
         destroy_window();
         return false;
     }
+    // Before showing it: showing a window usually focuses it, and the game must keep focus.
+    if (!mouse::make_unfocusable(kTitle)) {
+        mods::log::warn("could not make the second-screen window non-focusable; clicking it "
+                        "will take focus from the game window");
+    }
     svc_window->show_window(mod_ctx, g_window);
 
     WindowInfo info = WINDOW_INFO_INIT;

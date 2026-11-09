@@ -78,6 +78,11 @@ GetWindowFromIdFn s_fromId = nullptr;
 GetWindowTitleFn s_title = nullptr;
 bool s_installed = false;
 
+// For make_unfocusable: SDL_GetWindows hands back an SDL-allocated array, freed with SDL_free.
+using GetWindowsFn = void** (*)(int* count);
+using SetWindowFocusableFn = bool (*)(void* window, bool focusable);
+using FreeFn = void (*)(void* mem);
+
 // Shared between the event watch (whichever thread pumps SDL events) and the game thread.
 std::mutex s_mutex;
 std::string s_targetTitle;
@@ -198,6 +203,30 @@ bool on_event(void*, void* raw) {
 }
 
 }  // namespace
+
+bool make_unfocusable(const char* title) {
+    GetWindowsFn getWindows = nullptr;
+    SetWindowFocusableFn setFocusable = nullptr;
+    FreeFn sdlFree = nullptr;
+    GetWindowTitleFn getTitle = nullptr;
+    if (title == nullptr || !resolve("SDL_GetWindows", getWindows) ||
+        !resolve("SDL_SetWindowFocusable", setFocusable) || !resolve("SDL_free", sdlFree) ||
+        !resolve("SDL_GetWindowTitle", getTitle))
+    {
+        return false;
+    }
+    int count = 0;
+    void** windows = getWindows(&count);
+    bool done = false;
+    for (int i = 0; windows != nullptr && i < count; ++i) {
+        const char* t = getTitle(windows[i]);
+        if (t != nullptr && std::strcmp(t, title) == 0) {
+            done = setFocusable(windows[i], false);
+        }
+    }
+    sdlFree(windows);
+    return done;
+}
 
 bool install() {
     if (s_installed) {

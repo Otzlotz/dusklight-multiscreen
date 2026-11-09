@@ -50,5 +50,6 @@ void shutdown_services();
 std::string config_dump();
 uint64_t find_config_var(const std::string& name);  // 0 if not registered
 size_t live_window_count();
+bool mod_windows_unfocusable();  // every mod window refuses keyboard focus
 
 }  // namespace host

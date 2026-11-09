@@ -228,6 +228,8 @@ def run(exe, workdir, shots_dir):
         check((w, h) == (1280, 720), f"default size 1280x720 (got {w}x{h})")
         check(host.wait_log(r"\[surface\] 1280x720") is not None, "mod reports the surface size")
         check(host.wait_log(r"\[display\] 1") is not None, "mod reports the display as available")
+        check(host.wait_log(r"windows=1 unfocusable=1") is not None,
+              "the second screen never takes keyboard focus from the game window")
         time.sleep(0.5)
         check_canvas(shot("01-initial.png"), win, "initial")
 

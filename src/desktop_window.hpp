@@ -40,6 +40,10 @@ size_t drain_touch(TouchEvent* out, size_t max);
 namespace mouse {
 bool install();
 void uninstall();
+// Game thread: keep the window titled `title` from taking keyboard focus when clicked (or
+// shown), so the game's main window keeps it: Dusklight resets its input on focus loss and can
+// pause on it. Mouse clicks still arrive. False if SDL could not be resolved.
+bool make_unfocusable(const char* title);
 // Game thread: which window to accept events for (matched by title) and its logical size.
 void set_target(const char* title, uint32_t width, uint32_t height);
 // Game thread: touch events since the last call, in 0..1 coordinates on the picture of

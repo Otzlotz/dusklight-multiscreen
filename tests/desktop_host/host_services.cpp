@@ -220,6 +220,9 @@ ModResult hook_resolve(ModContext*, const char* symbol, void** out, HookSymbolFl
         {"SDL_RemoveEventWatch", reinterpret_cast<void*>(&SDL_RemoveEventWatch)},
         {"SDL_GetWindowFromID", reinterpret_cast<void*>(&SDL_GetWindowFromID)},
         {"SDL_GetWindowTitle", reinterpret_cast<void*>(&SDL_GetWindowTitle)},
+        {"SDL_GetWindows", reinterpret_cast<void*>(&SDL_GetWindows)},
+        {"SDL_SetWindowFocusable", reinterpret_cast<void*>(&SDL_SetWindowFocusable)},
+        {"SDL_free", reinterpret_cast<void*>(&SDL_free)},
     };
     if (flags != nullptr) {
         *flags = HookSymbolFlags{};
@@ -812,6 +815,18 @@ uint64_t find_config_var(const std::string& name) {
         }
     }
     return 0;
+}
+
+bool mod_windows_unfocusable() {
+    if (s_windows.empty()) {
+        return false;
+    }
+    for (const auto& [handle, slot] : s_windows) {
+        if ((SDL_GetWindowFlags(slot.window) & SDL_WINDOW_NOT_FOCUSABLE) == 0u) {
+            return false;
+        }
+    }
+    return true;
 }
 
 size_t live_window_count() {
