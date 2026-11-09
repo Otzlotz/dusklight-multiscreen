@@ -270,10 +270,22 @@ void drawMapResetButton(f32 x0, f32 x1, f32 y1, bool viewMoved) {
         s_mapZoomInRect[2] = s_mapZoomInRect[0];
         return;
     }
+    // The glyphs are geometry, not font characters: crisp at any UI size, and no dependence on
+    // which characters the game's font has.
+    constexpr f32 kBarLen = 12.0f;
+    constexpr f32 kBarThick = 2.0f;
+    constexpr GXColor kGlyph = {0xA6, 0x9C, 0x82, 0xFF};  // TEXT_DIM, as the Reset label
+    const f32 cy = y1 - 17.0f;
     drawTabPlate(outX0, y1 - 30.0f, kZoomBtn, kZoomBtn, false);
-    drawTextCentered(outX0 + kZoomBtn * 0.5f, y1 - 11.0f, 16.0f, TEXT_DIM, "-");
+    const f32 outCx = outX0 + kZoomBtn * 0.5f;
+    fillRect(outCx - kBarLen * 0.5f, cy - kBarThick * 0.5f, outCx + kBarLen * 0.5f,
+        cy + kBarThick * 0.5f, kGlyph);
     drawTabPlate(inX0, y1 - 30.0f, kZoomBtn, kZoomBtn, false);
-    drawTextCentered(inX0 + kZoomBtn * 0.5f, y1 - 11.0f, 16.0f, TEXT_DIM, "+");
+    const f32 inCx = inX0 + kZoomBtn * 0.5f;
+    fillRect(inCx - kBarLen * 0.5f, cy - kBarThick * 0.5f, inCx + kBarLen * 0.5f,
+        cy + kBarThick * 0.5f, kGlyph);
+    fillRect(inCx - kBarThick * 0.5f, cy - kBarLen * 0.5f, inCx + kBarThick * 0.5f,
+        cy + kBarLen * 0.5f, kGlyph);
     s_mapZoomOutRect[0] = outX0;
     s_mapZoomOutRect[1] = y1 - 30.0f;
     s_mapZoomOutRect[2] = outX0 + kZoomBtn;
