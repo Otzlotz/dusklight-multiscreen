@@ -7,8 +7,8 @@
 #include "tracker/tracker_client.hpp"
 #include "desktop_window.hpp"
 
-#include "dusk/companion.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_display.h"
 #include "dusk/game_access.h"
 #include "dusk/guide/store.hpp"
 #include "dusk/main.h"

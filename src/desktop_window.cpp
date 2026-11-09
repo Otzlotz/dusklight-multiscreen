@@ -4,7 +4,7 @@
 
 #include "present.hpp"
 
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen_display.h"
 
 #include "mods/service.hpp"
 #include "mods/svc/config.h"

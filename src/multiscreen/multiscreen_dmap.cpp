@@ -5,9 +5,9 @@
 // stay live. The renderer registers itself on the
 // frame's copy-2D drawlist, the same pipeline stage the minimap uses.
 
-#include "dusk/companion.h"
-#include "dusk/companion_internal.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_internal.h"
+#include "dusk/multiscreen_display.h"
 
 #include "JSystem/JKernel/JKRExpHeap.h"  // mDoExt heaps are JKRExpHeap*
 #include "JSystem/JKernel/JKRMemArchive.h"
@@ -25,7 +25,7 @@
 namespace dusk::companion {
 namespace {
 
-#include "companion_dmap_icons.inc"
+#include "multiscreen_dmap_icons.inc"
 
 // Fraction of the target left as margin around the whole-floor fit. The
 // logical target size is DMAP_TEX_SIZE (the PC render-size boost scales the

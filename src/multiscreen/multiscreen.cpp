@@ -1,8 +1,8 @@
 #include "dusk/action_bindings.h"
-#include "dusk/companion.h"
-#include "dusk/companion_internal.h"
-#include "dusk/companion_strings.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_internal.h"
+#include "dusk/multiscreen_strings.h"
+#include "dusk/multiscreen_display.h"
 #include "dusk/settings.h"
 
 #include "JSystem/J2DGraph/J2DPicture.h"
@@ -37,7 +37,7 @@ namespace dusk::companion {
 
 // ---------------------------------------------------------------------------
 // Shared state — definitions for most of the externs declared in
-// companion_internal.h.
+// multiscreen_internal.h.
 
 std::atomic<int> s_page{PAGE_MAP};
 std::atomic<int> s_collectTab{0};

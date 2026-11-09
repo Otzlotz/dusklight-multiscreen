@@ -60,7 +60,7 @@ struct Document {
 Document convert_html(const std::string& html, const std::string& sourceUrl);
 
 // UTF-8 -> LATIN-1. Mandatory, not cosmetic: the companion font is single-byte
-// LATIN-1 and every width measurement and wrap decision in companion_gfx.cpp is
+// LATIN-1 and every width measurement and wrap decision in multiscreen_gfx.cpp is
 // per-byte, so a stray multi-byte sequence both draws as garbage boxes AND
 // mis-measures the line. Codepoints with no LATIN-1 equivalent are folded to a
 // readable ASCII stand-in (curly quotes to straight, dashes to '-', arrows to

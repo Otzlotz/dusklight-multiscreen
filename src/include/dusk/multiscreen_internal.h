@@ -1,21 +1,21 @@
 #pragma once
 
 // Internal shared surface of the companion dashboard modules. Everything
-// here is private to src/companion/ — the public API lives in
-// dusk/companion.h.
+// here is private to src/multiscreen/ — the public API lives in
+// dusk/multiscreen.h.
 //
-// Layout of the modules (src/companion/):
-//   companion_gfx.cpp        low-level drawing primitives + pane compositing
-//   companion_icons.cpp      item/collect icon caches (all static buffers)
-//   companion_touch.cpp      touch input, drag & drop, equip actions
-//   companion_pages.cpp      MAP / ITEMS page content
-//   companion_collect.cpp    COLLECT page content
-//   companion_dmap.cpp       live dungeon-map renderer (menu-map reuse)
-//   companion_hud.cpp        shared + Cinematic HUD widgets
-//   companion_functional.cpp Functional ("3DS style") layout
-//   companion_guide.cpp      guide reader overlay
-//   companion_strings.cpp    localized UI strings (see companion_strings.h)
-//   companion.cpp            dashboard composition, public API, and most of
+// Layout of the modules (src/multiscreen/):
+//   multiscreen_gfx.cpp        low-level drawing primitives + pane compositing
+//   multiscreen_icons.cpp      item/collect icon caches (all static buffers)
+//   multiscreen_touch.cpp      touch input, drag & drop, equip actions
+//   multiscreen_pages.cpp      MAP / ITEMS page content
+//   multiscreen_collect.cpp    COLLECT page content
+//   multiscreen_dmap.cpp       live dungeon-map renderer (menu-map reuse)
+//   multiscreen_hud.cpp        shared + Cinematic HUD widgets
+//   multiscreen_functional.cpp Functional ("3DS style") layout
+//   multiscreen_guide.cpp      guide reader overlay
+//   multiscreen_strings.cpp    localized UI strings (see multiscreen_strings.h)
+//   multiscreen.cpp            dashboard composition, public API, and most of
 //                            the shared state below
 
 #include "dusk/game_access.h"
@@ -29,7 +29,7 @@
 #include "d/d_com_inf_game.h"
 #include "d/d_meter2_info.h"
 #include "d/d_save.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen_display.h"
 
 class J2DPicture;
 class J2DPane;
@@ -60,7 +60,7 @@ struct InvCell {
 };
 
 // ---------------------------------------------------------------------------
-// Icon cache slots (companion_icons.cpp buffers are indexed by these).
+// Icon cache slots (multiscreen_icons.cpp buffers are indexed by these).
 
 constexpr u32 ICON_BUF_SIZE = 0x2800;  // fits 64x64 RGB5A3 + header (bottle etc.)
 // Compact numbering — every slot is referenced by name only, so retired
@@ -131,7 +131,7 @@ constexpr u32 TEXT_ACCENT = 0xE9CE8EFF;  // gold
 constexpr u32 TEXT_TAB_ACTIVE = 0x2E2415FF;
 
 // ---------------------------------------------------------------------------
-// Companion-internal API (the cross-module hooks live in dusk/companion.h).
+// Companion-internal API (the cross-module hooks live in dusk/multiscreen.h).
 
 // Haptic weight paired with an interaction sound. Effective on Android only:
 // aurora's device rumble is a no-op stub off-device, and the companion has no
@@ -282,7 +282,7 @@ constexpr f32 FN_CTXTAB_H = 44.0f;     // middle context-tab height
 constexpr f32 FN_DUNGEON_H = 104.0f;   // dungeon 2x2 box, bottom-anchored
 
 // ---------------------------------------------------------------------------
-// Shared state (mostly defined in companion.cpp's "Shared state" block).
+// Shared state (mostly defined in multiscreen.cpp's "Shared state" block).
 
 extern std::atomic<int> s_page;
 extern std::atomic<int> s_collectTab;
@@ -293,7 +293,7 @@ extern f32 s_gearBoxX[7];
 extern f32 s_gearBoxY[7];
 extern f32 s_gearBoxS;
 
-// Touch stream (see companion.h touchAt/touchEvent for the packing).
+// Touch stream (see multiscreen.h touchAt/touchEvent for the packing).
 extern std::atomic<uint32_t> s_pendingTouch;
 extern std::atomic<uint32_t> s_touchPos;
 extern std::atomic<int> s_touchPhase;
@@ -561,9 +561,9 @@ extern f32 s_dropBtnPos[2][2];
 extern std::atomic<int> s_batteryPct;
 extern std::atomic<bool> s_batteryCharging;
 
-// --- Guide reader overlay, companion_guide.cpp ---
+// --- Guide reader overlay, multiscreen_guide.cpp ---
 // An overlay over the content window rather than a Page: see the note at the
-// top of companion_guide.cpp for why a Page is not viable here.
+// top of multiscreen_guide.cpp for why a Page is not viable here.
 void drawGuideOverlay(f32 x0, f32 y0, f32 x1, f32 y1);
 bool handleGuideTouch(f32 tx, f32 ty);
 bool guideIsOpen();
@@ -576,7 +576,7 @@ bool guideAvailable();
 void drawLeftGuideBox(f32 x1, f32 y0, f32 y1);
 extern f32 s_scrollGuide;
 
-// --- Shared + Cinematic widgets, companion_hud.cpp ---
+// --- Shared + Cinematic widgets, multiscreen_hud.cpp ---
 const char* tabName(int page);
 f32 drawOilGauge(f32 rightX, f32 cy);
 void drawHeartsRow(f32 x0, f32 x1);
@@ -606,7 +606,7 @@ f32 drawStatusCorner(f32 x1, f32 bottomY);
 void drawComboChoice();
 void drawDragGhost();
 
-// --- Functional ("3DS style") layout, companion_functional.cpp ---
+// --- Functional ("3DS style") layout, multiscreen_functional.cpp ---
 void drawFunctionalTopBar(f32 w);
 void drawFunctionalItemButtons(dMeter2Draw_c* md, f32 colX, f32 y0, f32 y1);
 void drawFunctionalLeftColumn(dMeter2Draw_c* md, f32 colX, f32 y0, f32 y1);
@@ -663,7 +663,7 @@ inline f32 readerTextBottom(f32 by1) {
     return by1 - (dusk::dualscreen::mainHudRestored() ? 6.0f : 44.0f);
 }
 
-// companion_collect.cpp reader body helpers (shared wrapped-line buffer).
+// multiscreen_collect.cpp reader body helpers (shared wrapped-line buffer).
 void readerWrapBody(const char* body, f32 width, f32 ts);
 int readerBodyLineCount();
 void readerDrawBodyLine(int idx, f32 x, f32 y, f32 ts, u32 rgba);
@@ -748,7 +748,7 @@ extern f32 s_worldTapX;
 extern f32 s_worldTapY;
 extern f32 s_mapWorldToggleRect[4];
 
-// Dungeon-map view (companion_dmap.cpp): live full-floor render of the
+// Dungeon-map view (multiscreen_dmap.cpp): live full-floor render of the
 // pause-menu dungeon map during gameplay (it fully replaces the minimap in
 // dungeons). s_dmapAvailable = in a dungeon with map-path data;
 // s_dmapReady = the renderer is alive and its texture holds the view
@@ -851,7 +851,7 @@ extern u32 s_nativeW;
 extern u32 s_nativeH;
 
 // ---------------------------------------------------------------------------
-// companion_gfx.cpp — drawing primitives.
+// multiscreen_gfx.cpp — drawing primitives.
 
 J2DPicture* createPicture(const ResTIMG* timg);
 // Drop the dungeon-map blit picture (its ResTIMG is about to die).
@@ -941,7 +941,7 @@ void drawHudNumber(int value, f32 x, f32 y, f32 digitH);
 dMeter2Draw_c* meterDraw();
 
 // ---------------------------------------------------------------------------
-// companion_icons.cpp — icon caches.
+// multiscreen_icons.cpp — icon caches.
 
 void drawItemIcon(int slot, u8 itemNo, f32 x, f32 y, f32 size, u8 alpha = 0xFF);
 // Flat-color silhouette of an item icon (border/glow backing).
@@ -965,7 +965,7 @@ const ResTIMG* dusklightLogoTimg();
 int ammoForItem(u8 itemNo, int i_xy = -1, int i_invSlot = -1);
 
 // ---------------------------------------------------------------------------
-// companion_touch.cpp — input + equip.
+// multiscreen_touch.cpp — input + equip.
 
 void handleTouch(f32 w, f32 h);
 void processDragTouch(f32 w, f32 h);
@@ -974,14 +974,14 @@ void processDragTouch(f32 w, f32 h);
 u8 gearItemFor(int idx);
 
 // ---------------------------------------------------------------------------
-// Page content (companion_pages.cpp / companion_collect.cpp).
+// Page content (multiscreen_pages.cpp / multiscreen_collect.cpp).
 
 void drawMapContent(f32 x0, f32 y0, f32 x1, f32 y1);
 // Dungeon floor name lookup (message resources).
 const char* dmapFloorName(int floorNo);
 
 // Functional context-tab content helpers (plate drawn by the caller). Warp
-// and Floor live in companion_pages.cpp beside the map draw; drawFloorOverlay
+// and Floor live in multiscreen_pages.cpp beside the map draw; drawFloorOverlay
 // draws Floor's rightward pop-up list at (px, py).
 void drawWarpTab(f32 x0, f32 y0, f32 x1, f32 y1, bool active);
 void drawFloorTab(f32 x0, f32 y0, f32 x1, f32 y1, bool active);

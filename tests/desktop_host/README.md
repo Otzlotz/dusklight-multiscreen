@@ -18,7 +18,7 @@ the render callback records into a frame encoder that is submitted and presented
 would.
 
 The test picture is rendered at exactly the size the dashboard would be
-(`dsc::layout::aux_canvas`, shared with `dualscreen.cpp`), so windows whose shape the dashboard
+(`dsc::layout::aux_canvas`, shared with `multiscreen_display.cpp`), so windows whose shape the dashboard
 cannot follow are letterboxed here just as they are in the game.
 
 Where the companion dashboard would draw, `main.cpp` draws a test pattern instead: red, green,

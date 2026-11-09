@@ -1,5 +1,5 @@
-#include "dusk/companion_internal.h"
-#include "dusk/companion_strings.h"
+#include "dusk/multiscreen_internal.h"
+#include "dusk/multiscreen_strings.h"
 #include "../guide/progress.hpp"
 
 #include <algorithm>
@@ -15,7 +15,7 @@
 #include <thread>
 #include <vector>
 
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen_display.h"
 #include "dusk/settings.h"
 
 #include "dusk/guide/fetch.hpp"
@@ -1046,7 +1046,7 @@ void guideClose() {
 namespace {
 
 // Shared tap-target publication. The list is a fixed 12 slots (see
-// companion_internal.h) and companion_touch.cpp walks the same array, so the
+// multiscreen_internal.h) and multiscreen_touch.cpp walks the same array, so the
 // cap has to live with the write, not at each call site.
 constexpr int READER_RECT_MAX = 12;
 

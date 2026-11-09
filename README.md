@@ -190,7 +190,7 @@ nothing changes.
 
 - `src/present.cpp` — the window's `WGPUSurface`, registered as a GfxService present target;
   aspect-fit blit with the dim as a blend constant.
-- `src/companion/` — the fork's companion sources, ported; `dualscreen.cpp` renders the dashboard into a
+- `src/multiscreen/` — the fork's companion sources, ported; `multiscreen_display.cpp` renders the dashboard into a
   GfxService offscreen pass from the `FRAME_BEFORE_HUD` / `FRAME_AFTER_HUD` stage hooks.
 - `src/include/dusk/game_access.h` + `src/game_access.cpp` — the fork's added game-class accessors on
   data-free "access" subclasses (`ga::cast(x)->method()`).

@@ -4,10 +4,10 @@
 // Fused Shadows bar), Bugs, Fish, and the Skills / Mail readers (shared
 // wrapped-body buffer, drag-scrolled).
 
-#include "dusk/companion.h"
-#include "dusk/companion_internal.h"
-#include "dusk/companion_strings.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_internal.h"
+#include "dusk/multiscreen_strings.h"
+#include "dusk/multiscreen_display.h"
 
 #include "d/d_com_inf_game.h"
 #include "d/d_item_data.h"

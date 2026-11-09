@@ -1,11 +1,11 @@
-// Port of the fork's src/dusk/dualscreen.cpp: renders the companion dashboard into an offscreen
+// Port of the fork's src/dusk/multiscreen_display.cpp: renders the companion dashboard into an offscreen
 // pass each frame (from the mod's BEFORE/AFTER_HUD stage hooks, which fire exactly where the
 // fork called begin/endHudCapture in mDoGph_Painter) and hands the resolved texture to the
 // bottom-screen present target. The desktop aux window, swap-screens mirror and the screenshot
 // aid are not ported.
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen_display.h"
 
-#include "dusk/companion.h"
+#include "dusk/multiscreen.h"
 #include "dusk/logging.h"
 #include "dusk/main.h"
 #include "dusk/settings.h"

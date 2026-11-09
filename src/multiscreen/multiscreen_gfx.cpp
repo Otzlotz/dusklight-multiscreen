@@ -4,8 +4,8 @@
 // changeTexture calls are keyed on the last-uploaded pointer, so exactly
 // one instance must serve every drawTimg/composite call.
 
-#include "dusk/companion.h"
-#include "dusk/companion_internal.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_internal.h"
 #include "dusk/logging.h"
 
 #include "JSystem/J2DGraph/J2DPicture.h"
@@ -27,7 +27,7 @@
 
 namespace dusk::companion {
 
-// Definition for the extern in companion_internal.h.
+// Definition for the extern in multiscreen_internal.h.
 f32 s_drawAlpha = 1.0f;
 
 namespace {

@@ -14,7 +14,7 @@ using dusk::guide::ceilingFor;
 using dusk::guide::ChapterInputs;
 using dusk::guide::resolveChapter;
 
-// Chapters with a progress signal, as companion_guide.cpp builds them: sections mapped for 1-4,
+// Chapters with a progress signal, as multiscreen_guide.cpp builds them: sections mapped for 1-4,
 // dungeon clears opening 5, 8, 11, 14, 16, 18, 20, 21.
 constexpr int kSignals[] = {1, 2, 3, 4, 5, 8, 11, 14, 16, 18, 20, 21};
 constexpr int kSignalCount = static_cast<int>(sizeof(kSignals) / sizeof(kSignals[0]));

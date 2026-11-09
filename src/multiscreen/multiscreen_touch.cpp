@@ -4,13 +4,13 @@
 // run at the END of drawDashboard so they hit-test against the geometry
 // this frame's draw just published (s_invCells, s_gearBox*, s_dropRect).
 
-#include "dusk/companion.h"
+#include "dusk/multiscreen.h"
 
 #include <cmath>
 
-#include "dusk/companion_internal.h"
-#include "dusk/companion_strings.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen_internal.h"
+#include "dusk/multiscreen_strings.h"
+#include "dusk/multiscreen_display.h"
 
 #include "Z2AudioLib/Z2SeMgr.h"
 #include "d/d_com_inf_game.h"

@@ -112,7 +112,7 @@ Notes for the provider:
 ## On the companion's side
 
 - `src/tracker/tptracker_source.cpp` reads the service and turns entries into map markers.
-- `src/companion/companion_pages.cpp` (`currentStageMarkers`, `drawTrackerChecks`) draws them:
+- `src/multiscreen/multiscreen_pages.cpp` (`currentStageMarkers`, `drawTrackerChecks`) draws them:
   gold for reachable, pale gold for unknown, dark grey for not reachable yet, small grey for
   obtained.
 - `tests/desktop_host` runs the consumer against a stand-in service (three checks, three states).

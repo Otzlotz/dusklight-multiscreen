@@ -45,23 +45,23 @@ add_mod(com.otzlotz.dusklight_multiscreen
         src/tracker/tptracker_source.cpp
         src/tracker/tptracker_data.cpp
         src/tracker/zip_read.cpp
-        src/companion/dualscreen.cpp
-        src/companion/companion.cpp
-        src/companion/companion_collect.cpp
-        src/companion/companion_dmap.cpp
-        src/companion/companion_functional.cpp
-        src/companion/companion_gfx.cpp
-        src/companion/companion_guide.cpp
+        src/multiscreen/multiscreen_display.cpp
+        src/multiscreen/multiscreen.cpp
+        src/multiscreen/multiscreen_collect.cpp
+        src/multiscreen/multiscreen_dmap.cpp
+        src/multiscreen/multiscreen_functional.cpp
+        src/multiscreen/multiscreen_gfx.cpp
+        src/multiscreen/multiscreen_guide.cpp
         src/guide/browser.cpp
         src/guide/convert.cpp
         src/guide/fetch.cpp
         src/guide/image.cpp
         src/guide/store.cpp
-        src/companion/companion_hud.cpp
-        src/companion/companion_icons.cpp
-        src/companion/companion_pages.cpp
-        src/companion/companion_strings.cpp
-        src/companion/companion_touch.cpp
+        src/multiscreen/multiscreen_hud.cpp
+        src/multiscreen/multiscreen_icons.cpp
+        src/multiscreen/multiscreen_pages.cpp
+        src/multiscreen/multiscreen_strings.cpp
+        src/multiscreen/multiscreen_touch.cpp
         ${_platform_sources}
     MOD_JSON "${_mod_json_generated}"
     RES_DIR  res

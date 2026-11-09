@@ -1,13 +1,13 @@
 // Companion dashboard: MAP / ITEMS page content. The COLLECT page
-// lives in companion_collect.cpp.
+// lives in multiscreen_collect.cpp.
 
-#include "dusk/companion.h"
-#include "dusk/companion_internal.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_internal.h"
 #include "../tracker/check_markers.hpp"
 #include "../tracker/tracker_client.hpp"
-#include "dusk/companion_strings.h"
+#include "dusk/multiscreen_strings.h"
 #include "dusk/achievements.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen_display.h"
 #include "dusk/settings.h"
 
 #include "JSystem/J2DGraph/J2DPicture.h"
@@ -691,7 +691,7 @@ void dmapDrawOverlays(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor) {
 }
 
 // Whole-floor dungeon view: contain-fit blit of the companion's live
-// dungeon-map render (companion_dmap.cpp) plus gestures, overlay icons and
+// dungeon-map render (multiscreen_dmap.cpp) plus gestures, overlay icons and
 // the realtime player arrow. Returns false when the view is not available
 // so the caller falls through to the minimap.
 bool drawDungeonMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {

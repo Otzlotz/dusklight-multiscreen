@@ -2,13 +2,13 @@
 // of status boxes and the four corner controls.
 //
 // Selected against the Cinematic layout by dualscreen::mainHudRestored(); the
-// two share only the primitives in companion_gfx.cpp and the state in
-// companion_internal.h.
+// two share only the primitives in multiscreen_gfx.cpp and the state in
+// multiscreen_internal.h.
 
-#include "dusk/companion.h"
-#include "dusk/companion_internal.h"
-#include "dusk/companion_strings.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_internal.h"
+#include "dusk/multiscreen_strings.h"
+#include "dusk/multiscreen_display.h"
 #include "dusk/settings.h"
 
 #include "JSystem/J2DGraph/J2DPicture.h"

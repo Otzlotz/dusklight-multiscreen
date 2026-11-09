@@ -2,7 +2,7 @@
 
 // Companion-only UI strings: the ones with NO equivalent in the game's
 // message archive (everything that does have one is fetched with
-// localizedWord() instead — see companion_internal.h).
+// localizedWord() instead — see multiscreen_internal.h).
 //
 // IMPORTANT: the companion draws through the game's message font, which is
 // LATIN-1 and treats every byte as one glyph. Entries below are therefore

@@ -1,7 +1,7 @@
 // Game-side hooks standing in for the fork's edits to game sources.
 // Everything here runs on the game thread inside the hooked call.
-#include "dusk/companion.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_display.h"
 #include "dusk/game_access.h"
 #include "dusk/logging.h"
 #include "slots.hpp"

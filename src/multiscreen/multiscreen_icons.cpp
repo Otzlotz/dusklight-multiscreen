@@ -4,8 +4,8 @@
 // item icons via dMeter2Info_readItemTexture, raw ItemIcon-archive
 // resources by index, and the collect-archive category art.
 
-#include "dusk/companion.h"
-#include "dusk/companion_internal.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_internal.h"
 
 #include "JSystem/J2DGraph/J2DPicture.h"
 #include "JSystem/JKernel/JKRArchive.h"
@@ -107,7 +107,7 @@ int updateItemPics(int slot, u8 itemNo) {
 alignas(32) u8 s_collectIconBuf[CLCT_ICON_COUNT][0x5000];
 bool s_collectIconValid[CLCT_ICON_COUNT];
 
-// Raw ItemIcon-archive textures (see RAWICON_* in companion_internal.h).
+// Raw ItemIcon-archive textures (see RAWICON_* in multiscreen_internal.h).
 alignas(32) u8 s_rawIconBuf[1][0x2800];
 int s_rawIconIdx[1] = {-1};
 
@@ -212,9 +212,9 @@ int ammoForItem(u8 itemNo, int i_xy, int i_invSlot) {
     }
 }
 
-#include "companion_logo.inc"
+#include "multiscreen_logo.inc"
 
-// Pause-menu decoration art (see DECO_* in companion_internal.h). Sized for
+// Pause-menu decoration art (see DECO_* in multiscreen_internal.h). Sized for
 // the largest piece, TT_BLOCK128 (128x128).
 alignas(32) u8 s_decoBuf[DECO_COUNT][0x9000];
 bool s_decoValid[DECO_COUNT];

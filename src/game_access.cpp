@@ -2,7 +2,7 @@
 // Bodies are the fork's (igawa6/dusklight src/d/*.cpp) with the class names swapped.
 #include "dusk/game_access.h"
 
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen_display.h"
 
 #include "JSystem/JKernel/JKRArchive.h"
 #include "Z2AudioLib/Z2AudioMgr.h"
@@ -79,7 +79,7 @@ static J2DPicture* findBestPicture(CPaneMgr* i_mgr) {
 
 // ---------------------------------------------------------------------------
 // Dual-screen companion accessors (dusk fork): pane/texture getters and draw
-// hooks consumed by src/companion/*.cpp.
+// hooks consumed by src/multiscreen/*.cpp.
 // ---------------------------------------------------------------------------
 
 // Button pane managers: 0=A 1=B 2=X 3=Y 4=Z, NULL otherwise.

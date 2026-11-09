@@ -1,4 +1,4 @@
-// See companion_strings.h — LATIN-1 escapes, never raw UTF-8.
+// See multiscreen_strings.h — LATIN-1 escapes, never raw UTF-8.
 //
 // These are best-effort translations produced alongside the code, not
 // native-speaker copy. The plumbing is the durable part; individual words
@@ -13,7 +13,7 @@
 //      STR_SLOT_BOUND and STR_EQUIPPED take a "%s" (the item/slot name); every
 //      other row must contain no '%'.
 
-#include "dusk/companion_strings.h"
+#include "dusk/multiscreen_strings.h"
 
 #include "dolphin/os/OSRtc.h"
 

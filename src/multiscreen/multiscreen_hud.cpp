@@ -1,11 +1,11 @@
 // Companion dashboard: shared and Cinematic HUD widgets — top bar, tab strip,
 // content window and its page transition, button cluster, and overlays.
-// The Functional layout lives in companion_functional.cpp.
+// The Functional layout lives in multiscreen_functional.cpp.
 
-#include "dusk/companion.h"
-#include "dusk/companion_internal.h"
-#include "dusk/companion_strings.h"
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen.h"
+#include "dusk/multiscreen_internal.h"
+#include "dusk/multiscreen_strings.h"
+#include "dusk/multiscreen_display.h"
 #include "dusk/settings.h"
 
 #include "JSystem/J2DGraph/J2DPicture.h"

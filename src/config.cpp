@@ -1,7 +1,7 @@
 #include "config.hpp"
 #include "desktop_window.hpp"
 
-#include "dusk/dualscreen.h"
+#include "dusk/multiscreen_display.h"
 #include "tracker/tracker_client.hpp"
 #include "dusk/settings.h"
 #include "dusk/guide/browser.hpp"
