@@ -257,14 +257,18 @@ bool mainHudActive() {
     return !hudOnCompanion() || mainHudRestored();
 }
 
-std::atomic<bool> s_minimalHud{false};
+std::atomic<int> s_hudDetail{0};
 
 bool minimalHud() {
-    return s_minimalHud.load();
+    return s_hudDetail.load() >= 1;
 }
 
-void setMinimalHud(bool minimal) {
-    s_minimalHud = minimal;
+bool hudHidden() {
+    return s_hudDetail.load() >= 2;
+}
+
+void setHudDetail(int level) {
+    s_hudDetail = level < 0 ? 0 : (level > 2 ? 2 : level);
 }
 
 bool mainHudKept() {

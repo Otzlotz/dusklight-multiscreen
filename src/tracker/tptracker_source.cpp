@@ -198,6 +198,7 @@ void export_check_guide(const std::filesystem::path& guidesRoot) {
     if (!read_bundle_file(mods, "res/catalogue.json", catalogue) ||
         !read_bundle_file(mods, "res/check_guides.json", guides))
     {
+        mods::log::info("TPTracker's check guide not found in {}", mods.string());
         return;  // TPTracker not installed (or an older one without its guide)
     }
     const std::string html = build_check_guide_html(catalogue, guides);

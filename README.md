@@ -233,7 +233,7 @@ world map, randomizer checks, pinch input) are Otzlotz's, written with Claude.
 
 ## Second-screen view options
 
-- **Minimal HUD** (Mods panel): only hearts and buttons on the second screen.
+- **HUD on second screen** (Mods panel): *Show everything*, *Hearts and buttons only*, or *Hide all* (only the map and the other pages).
 - **World map**: tap a region to zoom into it and see its randomizer checks (needs TPTracker's
   data); tap another region to switch, tap the selected one or empty space to go back. The name
   plate shows collected/total. Checks of stages that are not loaded sit at their raw stage

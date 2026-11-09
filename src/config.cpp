@@ -19,11 +19,12 @@ ConfigVarHandle g_haptics = 0;
 ConfigVarHandle g_fpsOnCompanion = 0;
 ConfigVarHandle g_guideEnabled = 0;
 ConfigVarHandle g_keepMainHud = 0;
-ConfigVarHandle g_minimalHud = 0;
+ConfigVarHandle g_hudDetail = 0;
 ConfigVarHandle g_trackerChecks = 0;
 ConfigVarHandle g_trackerPort = 0;
 
 const char* const kHudModes[] = {"Wii U style (HUD on bottom)", "3DS style (hearts + A/B on top)"};
+const char* const kHudDetails[] = {"Show everything", "Hearts and buttons only", "Hide all"};
 
 // Pull every var into the in-memory settings the ported companion code reads.
 void sync_from_config() {
@@ -42,8 +43,8 @@ void sync_from_config() {
     if (svc_config->get_bool(mod_ctx, g_keepMainHud, &b) == MOD_OK) {
         dusk::dualscreen::setMainHudKept(b);
     }
-    if (svc_config->get_bool(mod_ctx, g_minimalHud, &b) == MOD_OK) {
-        dusk::dualscreen::setMinimalHud(b);
+    if (svc_config->get_int(mod_ctx, g_hudDetail, &i) == MOD_OK) {
+        dusk::dualscreen::setHudDetail(static_cast<int>(i));
     }
     if (svc_config->get_bool(mod_ctx, g_trackerChecks, &b) == MOD_OK) {
         dsc::tracker::set_enabled(b);
@@ -81,7 +82,7 @@ bool register_int(const char* name, int64_t def, ConfigVarHandle& out) {
 }
 
 ModResult add_bound(UiElementHandle panel, UiControlKind kind, const char* label, const char* help,
-    ConfigVarHandle var) {
+    ConfigVarHandle var, const char* const* options = kHudModes, size_t optionCount = 2) {
     UiControlDesc control = UI_CONTROL_DESC_INIT;
     control.kind = kind;
     control.label = label;
@@ -89,8 +90,8 @@ ModResult add_bound(UiElementHandle panel, UiControlKind kind, const char* label
     control.binding = UI_BINDING_CONFIG_VAR;
     control.config_var = var;
     if (kind == UI_CONTROL_DROPDOWN) {
-        control.options = kHudModes;
-        control.option_count = 2;
+        control.options = options;
+        control.option_count = optionCount;
     }
     return svc_ui->pane_add_control(mod_ctx, panel, &control, nullptr);
 }
@@ -147,10 +148,11 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
     if (r != MOD_OK) {
         return r;
     }
-    r = add_bound(panel, UI_CONTROL_TOGGLE, "Minimal HUD",
-        "Show only the hearts and the buttons on the second screen: no rupee, key or oil "
-        "counters, gauges, dungeon icons, vessel of light, FPS or d-pad hint.",
-        g_minimalHud);
+    r = add_bound(panel, UI_CONTROL_DROPDOWN, "HUD on second screen",
+        "Hearts and buttons only leaves out the rupee, key and oil counters, gauges, dungeon "
+        "icons, vessel of light, FPS and d-pad hint. Hide all also leaves out the hearts and "
+        "buttons: only the map and the other pages remain.",
+        g_hudDetail, kHudDetails, std::size(kHudDetails));
     if (r != MOD_OK) {
         return r;
     }
@@ -185,7 +187,7 @@ bool init() {
         !register_bool("fps_on_companion", false, g_fpsOnCompanion) ||
         !register_bool("guide_enabled", true, g_guideEnabled) ||
         !register_bool("keep_main_hud", false, g_keepMainHud) ||
-        !register_bool("minimal_hud", false, g_minimalHud) ||
+        !register_int("hud_detail", 0, g_hudDetail) ||
         !register_bool("tracker_checks", true, g_trackerChecks) ||
         !register_int("tracker_port", dsc::tracker::kDefaultPort, g_trackerPort))
     {

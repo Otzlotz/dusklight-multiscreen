@@ -171,7 +171,7 @@ MOD_EXPORT ModResult mod_initialize(ModError* error) {
         dusk::guide::set_guides_root(std::filesystem::path(dataDir) / "guides");
         if (!dusk::guide::ensure_dirs()) {
             mods::log::warn("could not create the guide store under {}", dataDir);
-        } else if (dusk::getSettings().game.guideEnabled.getValue()) {
+        } else {
             dsc::tracker::export_check_guide(dusk::guide::guides_root());
         }
     } else {
