@@ -6,7 +6,7 @@
 #include "tracker/check_markers.hpp"
 #include "tracker/tptracker_api.h"
 #include "tracker/tracker_client.hpp"
-#include "desktop_window.hpp"
+#include "screen.hpp"
 
 #include "dusk/multiscreen.h"
 #include "dusk/multiscreen_display.h"
@@ -98,12 +98,12 @@ void on_frame_after_hud(ModContext*, const GfxStageContext*, void*) {
 }
 
 void pump_input() {
-    dsc::desktop::TouchEvent events[64];
-    const size_t n = dsc::desktop::drain_touch(events, 64);
+    dsc::input::TouchEvent events[64];
+    const size_t n = dsc::screen::drain_touch(events, 64);
     for (size_t i = 0; i < n; ++i) {
-        if (events[i].action == dsc::desktop::kWheel) {
+        if (events[i].action == dsc::input::kWheel) {
             dusk::companion::wheelEvent(events[i].u, events[i].v, events[i].notches);
-        } else if (events[i].action == dsc::desktop::kPinch) {
+        } else if (events[i].action == dsc::input::kPinch) {
             dusk::companion::pinchZoom(events[i].notches, events[i].u, events[i].v);
         } else {
             dusk::companion::touchEvent(events[i].action, events[i].u, events[i].v);
@@ -157,8 +157,8 @@ MOD_EXPORT ModResult mod_initialize(ModError* error) {
     {
         return mods::set_error(error, MOD_ERROR, "failed to register frame hooks");
     }
-    if (!dsc::desktop::init()) {
-        return mods::set_error(error, MOD_ERROR, "failed to set up the second-screen window");
+    if (!dsc::screen::init()) {
+        return mods::set_error(error, MOD_ERROR, "failed to set up the second screen");
     }
     if (!dsc::hooks::install()) {
         return mods::set_error(error, MOD_ERROR, "failed to install game hooks");
@@ -183,8 +183,7 @@ MOD_EXPORT ModResult mod_initialize(ModError* error) {
 
 MOD_EXPORT ModResult mod_update(ModError*) {
     dusk::IsGameLaunched = true;  // mod_update only runs from the game's frame loop
-    dsc::desktop::update();
-    dsc::present::update();
+    dsc::screen::update();  // the window or Touchveil, and the present target
     dsc::tracker::update();
     pump_input();
     run_companion_frame();
@@ -206,7 +205,7 @@ MOD_EXPORT ModResult mod_shutdown(ModError*) {
     // Drop the swapchain before the Presentation goes away (see ack_surface_change).
     dsc::present::shutdown();
     dusk::dualscreen::shutdown();
-    dsc::desktop::shutdown();
+    dsc::screen::shutdown();
     return MOD_OK;
 }
 }

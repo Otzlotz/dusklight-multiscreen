@@ -106,3 +106,9 @@ add_executable(seed_lookup_tests seed_lookup_test.cpp ../src/tracker/seed_lookup
 target_include_directories(seed_lookup_tests PRIVATE ../src)
 target_link_libraries(seed_lookup_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
 gtest_discover_tests(seed_lookup_tests)
+
+# Raw fingers -> the companion's pointer and pinch (header-only), used by the Touchveil output.
+add_executable(touch_input_tests touch_input_test.cpp)
+target_include_directories(touch_input_tests PRIVATE ../src)
+target_link_libraries(touch_input_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(touch_input_tests)

@@ -56,6 +56,8 @@ int32_t g_y = 0;
 // or window callback.
 bool g_reconcile = false;
 bool g_closeRequested = false;
+// screen.cpp: whether the window is the second screen's output at all.
+bool g_active = true;
 // A drag fires a stream of MOVED/RESIZED events; store once the window has been still a moment
 // instead of rewriting config.json every frame.
 constexpr int kStoreDelayFrames = 30;
@@ -92,13 +94,18 @@ bool register_var(const char* name, ConfigVarType type, bool defBool, int64_t de
 
 // Tells the dashboard how many pixels one layout unit gets: the window's height over the
 // layout's, times the chosen size.
-void apply_ui_size() {
+float unit_pixels(uint32_t pixelH) {
     const int64_t index = std::clamp<int64_t>(
         get_int(g_uiSize, kDefaultUiSize), 0, static_cast<int64_t>(std::size(kUiSizes)) - 1);
     const float size = kUiSizes[index];
-    dusk::dualscreen::setLayoutUnitPixels(
-        size > 0.0f && g_pixelH != 0 ? static_cast<float>(g_pixelH) / kLayoutUnitsTall * size
-                                     : 0.0f);
+    return size > 0.0f && pixelH != 0 ? static_cast<float>(pixelH) / kLayoutUnitsTall * size
+                                      : 0.0f;
+}
+
+void apply_ui_size() {
+    if (g_window != 0) {  // otherwise the dashboard's size belongs to another output
+        dusk::dualscreen::setLayoutUnitPixels(unit_pixels(g_pixelH));
+    }
 }
 
 void report_size(uint32_t pixelW, uint32_t pixelH) {
@@ -135,14 +142,19 @@ void on_window_event(ModContext*, WindowHandle window, const WindowEvent* event,
 
 void destroy_window() {
     present::set_window(0);
-    if (g_window != 0) {
+    const bool hadWindow = g_window != 0;
+    if (hadWindow) {
         svc_window->destroy_window(mod_ctx, g_window);
         g_window = 0;
     }
     g_closeRequested = false;
     g_storeCountdown = 0;
-    dusk::dualscreen::setSurfaceSize(0, 0);
-    dusk::dualscreen::setDisplayAvailable(false);
+    if (hadWindow) {
+        // Only a window that was there gives the dashboard back: with Touchveil as the output,
+        // the size and availability are Touchveil's.
+        dusk::dualscreen::setSurfaceSize(0, 0);
+        dusk::dualscreen::setDisplayAvailable(false);
+    }
     mouse::set_target(nullptr, 0, 0);
 }
 
@@ -203,7 +215,7 @@ void store_geometry() {
 
 void reconcile() {
     apply_ui_size();
-    const bool show = get_bool(g_showWindow, true);
+    const bool show = g_active && get_bool(g_showWindow, true);
     if (!show) {
         destroy_window();
         return;
@@ -307,6 +319,21 @@ ModResult add_panel_controls(UiElementHandle panel) {
 
 bool display_available() {
     return g_window != 0;
+}
+
+void set_active(bool active) {
+    if (active == g_active) {
+        return;
+    }
+    g_active = active;
+    if (!active) {
+        destroy_window();  // now, not next update: the other output reports right after this
+    }
+    g_reconcile = true;
+}
+
+float layout_unit_pixels(uint32_t pixelHeight) {
+    return unit_pixels(pixelHeight);
 }
 
 size_t drain_touch(TouchEvent* out, size_t max) {

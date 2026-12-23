@@ -28,13 +28,15 @@
 //                "[tracker] available <stages> stages, <checks> in D_MN05" once it has the places
 //
 // Output lines the self-test parses: "[touch] <action> <u> <v>", "[wheel] <u> <v> <notches>",
-// "[surface] <w>x<h>", "[display] <0|1>", "[frame] <n>", and "[result] errors=<n>".
+// "[pinch] <u> <v> <factor>", "[surface] <w>x<h>", "[display] <0|1>", "[output] window|touchveil",
+// "[frame] <n>", and "[result] errors=<n>".
 
 #include "host_services.hpp"
 
 #include "canvas_layout.hpp"
 #include "desktop_window.hpp"
 #include "present.hpp"
+#include "screen.hpp"
 #include "tracker/check_markers.hpp"
 #include "tracker/tracker_client.hpp"
 
@@ -185,11 +187,15 @@ void update_canvas(const host::Gpu& gpu, Canvas& canvas) {
 // mod.cpp's pump_input, with the companion's touchEvent/wheelEvent replaced by logging and the
 // tap marker.
 void pump_input(Canvas& canvas) {
-    dsc::desktop::TouchEvent events[64];
-    const size_t n = dsc::desktop::drain_touch(events, 64);
+    dsc::input::TouchEvent events[64];
+    const size_t n = dsc::screen::drain_touch(events, 64);
     for (size_t i = 0; i < n; ++i) {
-        if (events[i].action == dsc::desktop::kWheel) {
+        if (events[i].action == dsc::input::kWheel) {
             std::printf("[wheel] %.4f %.4f %.2f\n", events[i].u, events[i].v, events[i].notches);
+            continue;
+        }
+        if (events[i].action == dsc::input::kPinch) {
+            std::printf("[pinch] %.4f %.4f %.3f\n", events[i].u, events[i].v, events[i].notches);
             continue;
         }
         std::printf("[touch] %d %.4f %.4f\n", events[i].action, events[i].u, events[i].v);
@@ -301,11 +307,11 @@ int main(int argc, char** argv) {
     SDL_SetWindowPosition(mainWindow, 0, 0);
 
     // mod_initialize (desktop part)
-    if (!dsc::desktop::init()) {
-        std::printf("[host] dsc::desktop::init failed\n");
+    if (!dsc::screen::init()) {
+        std::printf("[host] dsc::screen::init failed\n");
         return 1;
     }
-    if (dsc::desktop::add_panel_controls(1) != MOD_OK) {
+    if (dsc::screen::add_panel_controls(1) != MOD_OK) {
         std::printf("[host] add_panel_controls failed\n");
         ++g_hostErrors;
     }
@@ -335,6 +341,7 @@ int main(int argc, char** argv) {
 
     Canvas canvas;
     size_t controlLines = 0;
+    dsc::screen::Output s_lastOutput = dsc::screen::Output::Window;
     for (int frame = 0; maxFrames == 0 || frame < maxFrames; ++frame) {
         if (!host::pump_events() || !poll_control(controlFile, controlLines)) {
             break;
@@ -346,8 +353,7 @@ int main(int argc, char** argv) {
         }
 
         // mod_update, in mod.cpp's order
-        dsc::desktop::update();
-        dsc::present::update();
+        dsc::screen::update();
         dsc::tracker::update();
         if (!trackerReported && dsc::tracker::available()) {
             trackerReported = true;
@@ -358,9 +364,14 @@ int main(int argc, char** argv) {
         pump_input(canvas);
 
         // The companion's frame (multiscreen_display.cpp endHudCapture): draw, then hand to present.
-        if (dsc::present::has_target() && g_surfaceW != 0 && g_surfaceH != 0) {
+        if (g_surfaceW != 0 && g_surfaceH != 0) {
             update_canvas(gpu, canvas);
-            dsc::present::push_frame(canvas.view, canvas.width, canvas.height, 0.0f);
+            dsc::screen::push_frame(canvas.view, canvas.width, canvas.height, 0.0f);
+        }
+        if (dsc::screen::current() != s_lastOutput) {
+            s_lastOutput = dsc::screen::current();
+            std::printf("[output] %s\n",
+                s_lastOutput == dsc::screen::Output::Touchveil ? "touchveil" : "window");
         }
 
         host::run_present_tasks();
@@ -376,7 +387,7 @@ int main(int argc, char** argv) {
     // mod_shutdown, in mod.cpp's order
     dsc::tracker::shutdown();
     dsc::present::shutdown();
-    dsc::desktop::shutdown();
+    dsc::screen::shutdown();
     host::shutdown_services();
     release_canvas(canvas);
     SDL_DestroyWindow(mainWindow);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mods/svc/ui.h"
+#include "touch_input.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -9,15 +10,10 @@
 // onto another monitor, and the mouse stands in for touch.
 namespace dsc::desktop {
 
-struct TouchEvent {
-    int action;     // 0 down, 1 move, 2 up, or kWheel / kPinch
-    float u;        // 0..1 across the picture as drawn (not the window: it can be letterboxed)
-    float v;
-    float notches;  // kWheel only: wheel notches, positive away from the user
-};
-inline constexpr int kWheel = 4;
-// Two-finger pinch: `notches` carries the zoom factor since the last event (>1 spreads).
-inline constexpr int kPinch = 5;
+// The same events as every other source of touches (touch_input.hpp).
+using TouchEvent = input::TouchEvent;
+using input::kPinch;
+using input::kWheel;
 
 // Game thread, from mod_initialize: registers the window config vars and opens the window if
 // enabled. Returns false only on hard failure.
@@ -32,6 +28,15 @@ ModResult add_panel_controls(UiElementHandle panel);
 
 // True while the window is open; drives dusk::dualscreen::setDisplayAvailable.
 bool display_available();
+
+// Game thread. Whether the window may be open at all (screen.cpp: the second screen's output is
+// the window, not Touchveil). Inactive closes it and leaves the dashboard size and availability
+// to whoever is active; active opens it again if "Second screen window" is on. Default: active.
+void set_active(bool active);
+
+// Pixels one layout unit gets on a picture `pixelHeight` tall with the "UI size" chosen on the
+// Mods panel (0: fit the whole dashboard, the handheld behaviour). Shared with Touchveil.
+float layout_unit_pixels(uint32_t pixelHeight);
 
 // Clicks, drags and wheel notches since the last call. Wheel events over the black bars are
 // dropped, like presses there.
