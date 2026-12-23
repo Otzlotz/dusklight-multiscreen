@@ -13,7 +13,8 @@ it, through the same channels Touchveil uses:
     shows the picture, and sends hello / shown / down / move / up / cancel / hidden.
 
 Checks:
-   1. Auto picks Touchveil when its socket is there; no window opens
+   1. Auto offers the dashboard to Touchveil when its socket is there, and keeps the window
+      until Touchveil shows it; then the window closes
    2. the dashboard is listed as a touch app named "Dusklight" that asks to be shown
    3. the picture is the dashboard: right colours in each quadrant, at 1280x720
    4. shown / hidden switch the dashboard on and off (the HUD's display state)
@@ -22,8 +23,8 @@ Checks:
    7. two fingers become a cancelled press and a pinch with the right factor and middle
    8. a finger Touchveil takes back (cancel) ends the press without a release
    9. a new picture size (2560x720) reopens the surface, the dashboard follows it
-  10. "Window" as the output closes the stream and opens the window; "Auto" without Touchveil's
-      socket uses the window
+  10. "Window" as the output closes the stream (cancelling a press still held) and opens the
+      window; "Auto" without Touchveil's socket uses the window
   11. clean shutdown: no WebGPU errors, nothing left registered
 
 Needs: pipewire, wireplumber, pw-dump, gst-launch-1.0 with pipewiresrc, Xvfb, dbus-daemon, and
@@ -266,20 +267,17 @@ def main():
         config = os.path.join(work, "host.cfg")
         print("run 1: Auto finds Touchveil")
         host = Host(exe, env, work, config, "host1")
-        check(host.wait_for(lambda l: l == "[output] touchveil", 15, False) is not None,
-              "Auto picks Touchveil when its socket is there")
-        check(host.wait_for(lambda l: l.startswith("[surface] 1280x720"), 10, False) is not None,
-              "the dashboard lays itself out for the 1280x720 picture")
-        node = wait_node(env)
+        node = wait_node(env, timeout=15)
         if not check(node is not None, "the dashboard is a touch app on PipeWire"):
             return 1
         props = node["info"]["props"]
         check(props.get("node.description") == "Dusklight", "listed as \"Dusklight\"",
               props.get("node.description"))
         check(props.get("touchveil.show") == "ask", "asks to be shown")
-        frames = [l for l in host.lines() if l.startswith("[frame]")]
-        check(bool(frames) and all(" windows=0 " in l for l in frames), "no window opens",
-              frames[-1] if frames else "no frames")
+        check(host.wait_for(lambda l: l.startswith("[frame]") and " windows=1 " in l, 10, False)
+              is not None, "the window stays until Touchveil shows the dashboard")
+        check(not any(l == "[output] touchveil" for l in host.lines()),
+              "not shown yet: the window is still the output")
 
         frame = grab_frame(env, node, work, "first")
         if check(frame is not None, "a picture arrives through PipeWire"):
@@ -299,9 +297,17 @@ def main():
         if not check(conn is not None, "Touchveil can connect to the touch socket", input_path):
             return 1
         host.mark()
+        before = host.seen
         conn.sendall(b"hello 3 1280 720\nshown\n")
-        check(host.wait_for(lambda l: l == "[display] 1", 5) is not None,
+        check(host.wait_for(lambda l: l == "[output] touchveil", 5) is not None,
+              "shown: Touchveil becomes the output")
+        # The window hands the dashboard over (display 0) and Touchveil takes it (display 1).
+        check("[display] 1" in host.lines()[before:host.seen],
               "shown: the dashboard is switched on")
+        check(host.wait_for(lambda l: l.startswith("[frame]") and " windows=0 " in l, 5)
+              is not None, "the window closes")
+        check(any(l.startswith("[surface] 1280x720") for l in host.lines()),
+              "the dashboard lays itself out for the 1280x720 picture")
 
         conn.sendall(b"down 1 0.25 0.25\nup 1\n")
         down = host.wait_for(touch_line("[touch] 0 "), 5)
@@ -369,9 +375,22 @@ def main():
                       near(pixel(frame, 0.02, 0.5), (0, 0, 255)),
                       "it fills the wide picture (no black bars)", pixel(frame, 0.02, 0.5))
 
+        check(not any(l == "[output] window" for l in host.lines()[host.seen:]),
+              "a new picture size keeps Touchveil as the output")
+
         print("run 1: back to the window")
+        node = touch_app_node(env)
+        conn = connect_touch(node["info"]["props"]["touchveil.input"].removeprefix("unix:")) \
+            if node is not None else None
+        if check(conn is not None, "Touchveil can connect to the reopened surface"):
+            host.mark()
+            conn.sendall(b"hello 3 2560 720\nshown\ndown 9 0.5 0.5\n")
+            check(host.wait_for(touch_line("[touch] 0 "), 5) is not None,
+                  "a finger is down on the reopened surface")
         host.mark()
         host.send("set screen_output=0")
+        check(host.wait_for(touch_line("[touch] 3 "), 10) is not None,
+              "leaving Touchveil with a finger down cancels the press (no stuck drag)")
         check(host.wait_for(lambda l: l == "[output] window", 10) is not None,
               "Window as the output switches to the window")
         check(wait_node(env, present=False) is None, "the touch app's stream goes away")

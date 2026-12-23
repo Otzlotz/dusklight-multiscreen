@@ -55,6 +55,10 @@ bool library_available();
 bool surface_open();
 // True while Touchveil shows the dashboard fullscreen.
 bool shown();
+// True once Touchveil has shown the surface (until Touchveil is no longer wanted; a reopen for a
+// new picture size keeps it). screen.cpp keeps the window
+// until then, so a "Not now" in Touchveil's box does not leave the dashboard nowhere.
+bool ever_shown();
 // One line for the log: what the output is doing or why it does not work.
 std::string status();
 

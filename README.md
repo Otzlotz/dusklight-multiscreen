@@ -134,10 +134,12 @@ to show it (*Show*, *Always show*, *Not now*). Touchveil's panel gesture leaves 
 goes back to the main window until the dashboard is shown again, as Touchveil asks of apps that
 are left.
 
-- **Second screen output** (Mods panel): *Auto* (default on Linux) uses Touchveil while it runs
-  and the window otherwise, and looks again every few seconds, so starting or quitting Touchveil
-  while the game runs moves the dashboard. *Touchveil* always tries Touchveil (and keeps the
-  window until its picture is up), *Window* never does.
+- **Second screen output** (Mods panel): *Auto* (default on Linux) offers the dashboard to
+  Touchveil while it runs and looks again every few seconds, so starting or quitting Touchveil
+  while the game runs is noticed. *Touchveil* always offers it, *Window* never does. Either way
+  the window stays until Touchveil actually shows the dashboard (*Show* in its box, or picked
+  under *Touch apps*), so *Not now* does not leave the dashboard nowhere; after that Touchveil is
+  the second screen until it goes away.
 - **Touchveil picture size**: pick the shape of the touchscreen (16:9, 16:10, 32:9 for a
   Xeneon Edge, ...). Touchveil fits the picture into the screen keeping its shape, and reports
   only the fitted size, so the mod cannot find the screen's shape by itself. *Custom* takes

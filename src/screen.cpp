@@ -44,8 +44,8 @@ Output chosen() {
     return static_cast<Output>(std::clamp<int64_t>(v, 0, 2));
 }
 
-// Whether Touchveil should be tried right now. It becomes the output once its surface is open;
-// until then (no libtouchveil, no PipeWire yet) the window stays.
+// Whether Touchveil should be tried right now. It becomes the output once it has shown the
+// dashboard; until then (no libtouchveil, no PipeWire yet, not shown yet) the window stays.
 bool want_touchveil() {
     switch (chosen()) {
     case Output::Window:
@@ -119,10 +119,15 @@ void update() {
     g_choiceChanged = false;
     touchveil::set_wanted(wantTouchveil);
     touchveil::update();  // opens the surface (or retries), events, pictures
-    const Output next =
-        wantTouchveil && touchveil::surface_open() ? Output::Touchveil : Output::Window;
-    if (choiceChanged && chosen() == Output::Touchveil && next == Output::Window) {
-        mods::log::warn("Touchveil chosen but not usable yet ({}); using the window meanwhile",
+    // Touchveil takes over once it has shown the dashboard, not as soon as the surface is open:
+    // until the user taps Show (or picks it under Touch apps) the window stays, so declining
+    // Touchveil's box does not leave the dashboard nowhere. Meanwhile Touchveil's preview
+    // already gets the live dashboard.
+    const Output next = wantTouchveil && touchveil::surface_open() && touchveil::ever_shown()
+        ? Output::Touchveil
+        : Output::Window;
+    if (choiceChanged && chosen() == Output::Touchveil && !wantTouchveil) {
+        mods::log::warn("Touchveil chosen but not usable ({}); using the window",
             touchveil::status());
     }
     switch_to(next);

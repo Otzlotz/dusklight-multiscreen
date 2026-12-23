@@ -9,7 +9,8 @@
 //
 // The choice ("Second screen output" on the Mods panel, config var screen_output):
 //   Window     the window, as before Touchveil existed
-//   Touchveil  a Touchveil touch app; the window if libtouchveil cannot be loaded
+//   Touchveil  a Touchveil touch app; the window until Touchveil first shows the dashboard, and
+//              if libtouchveil cannot be loaded
 //   Auto       Touchveil while it runs (its socket is there) and libtouchveil loads, the window
 //              otherwise; looked at again every few seconds, so starting or quitting Touchveil
 //              while the game runs moves the dashboard

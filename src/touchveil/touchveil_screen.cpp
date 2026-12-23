@@ -73,6 +73,7 @@ tv_surface* g_surface = nullptr;
 uint32_t g_width = 0;  // the open surface's size
 uint32_t g_height = 0;
 bool g_shown = false;
+bool g_everShown = false;  // Touchveil has shown this surface at least once
 Clock::time_point g_retryAt{};
 Clock::time_point g_openedAt{};
 Clock::time_point g_nextPush{};
@@ -169,9 +170,9 @@ void close_surface() {
     g_unitPx = -1.0f;
     g_gotPicture = false;
     g_helloW = g_helloH = 0;
-    g_touches.clear();
+    // set_shown(false) above queued a cancel for a finger still down; it stays in g_touches so
+    // that the companion hears it and does not keep a press that never ends.
     g_gestures.cancel_all(g_touches);
-    g_touches.clear();
     g_offPicture.clear();
 }
 
@@ -304,6 +305,7 @@ void poll_events() {
             break;
         case TV_EVENT_SHOWN:
             g_status = "shown";
+            g_everShown = true;
             set_shown(true);
             break;
         case TV_EVENT_HIDDEN:
@@ -360,6 +362,8 @@ void set_wanted(bool wanted) {
     g_wanted = wanted;
     if (!wanted) {
         close_surface();
+        // Kept across a reopen for a new picture size, so the window does not come back for it.
+        g_everShown = false;
         g_status = "off";
         return;
     }
@@ -486,6 +490,10 @@ bool surface_open() {
 
 bool shown() {
     return g_shown;
+}
+
+bool ever_shown() {
+    return g_everShown;
 }
 
 std::string status() {
