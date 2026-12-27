@@ -23,6 +23,7 @@ struct TpCheck {
     FlagKind kind = FlagKind::None;
     int flag = -1;
     uint16_t cats = 0;  // CheckCat bits from the catalogue categories (seed_settings.hpp)
+    bool inSeed = true;  // the seed randomizes it (seed_settings.hpp); vanilla otherwise
     int save = -1;  // save region of the stage's flags (chest, item, switch); -1 for events
 };
 

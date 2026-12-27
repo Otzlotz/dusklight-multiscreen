@@ -78,8 +78,8 @@ target_include_directories(tracker_protocol_tests PRIVATE ../src)
 target_link_libraries(tracker_protocol_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
 gtest_discover_tests(tracker_protocol_tests)
 
-# Marker states for randomizer checks (header-only).
-add_executable(check_markers_tests check_markers_test.cpp)
+# Marker states and spots for randomizer checks.
+add_executable(check_markers_tests check_markers_test.cpp ../src/tracker/check_markers.cpp)
 target_include_directories(check_markers_tests PRIVATE ../src)
 target_link_libraries(check_markers_tests PRIVATE GTest::gtest_main)
 gtest_discover_tests(check_markers_tests)
@@ -101,10 +101,16 @@ target_include_directories(tptracker_guide_tests PRIVATE ../src ../src/include)
 target_link_libraries(tptracker_guide_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
 gtest_discover_tests(tptracker_guide_tests)
 
-# Which checks a seed's settings switch off (header-only).
-add_executable(seed_settings_tests seed_settings_test.cpp)
+# Which checks can be reached with what the player has.
+add_executable(rando_logic_tests rando_logic_test.cpp ../src/tracker/rando_logic.cpp)
+target_include_directories(rando_logic_tests PRIVATE ../src)
+target_link_libraries(rando_logic_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
+gtest_discover_tests(rando_logic_tests)
+
+# Which checks a seed's settings switch off.
+add_executable(seed_settings_tests seed_settings_test.cpp ../src/tracker/rando_logic.cpp)
 target_include_directories(seed_settings_tests PRIVATE ../src)
-target_link_libraries(seed_settings_tests PRIVATE GTest::gtest_main)
+target_link_libraries(seed_settings_tests PRIVATE GTest::gtest_main nlohmann_json::nlohmann_json)
 gtest_discover_tests(seed_settings_tests)
 
 # Which seed a save slot uses.

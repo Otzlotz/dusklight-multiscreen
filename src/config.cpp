@@ -131,8 +131,11 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
         return r;
     }
     r = add_bound(panel, UI_CONTROL_TOGGLE, "Randomizer checks on map",
-        "With the Dusklight Item Tracker mod installed, mark every randomizer check of the "
-        "current area on the second screen's map: gold while open, grey once collected.",
+        "Mark every randomizer check on the second screen's maps. Green: in logic. Yellow: only "
+        "with a trick outside the logic. Red: not reachable yet. Light grey: unknown. Small and "
+        "dark: collected. Tap a mark to open its entry in the check guide. Needs TPTracker "
+        "installed (and version 1.9 or later of the Archipelago mod for its rooms); with only the "
+        "Dusklight Item Tracker, open checks are light grey.",
         g_trackerChecks);
     if (r != MOD_OK) {
         return r;

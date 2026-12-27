@@ -35,6 +35,8 @@
 #include <cstring>
 
 namespace dusk::companion {
+
+using dsc::tracker::MarkerState;
 namespace {
 
 // The area map's picture (independent of the gfx icon cache). Dropped by
@@ -449,176 +451,6 @@ void dmapFloorFadeOverlay(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor)
 
 // Floor icons and the player arrow, drawn over the rendered floor in the
 // same affine the render used.
-// ---- Randomizer checks (TPTracker or Dusklight Item Tracker) --------------------------------
-//
-// Every randomizer check of the current stage, marked on the map. Two sources, best first:
-//   - TPTracker, through its (proposed) service (src/tracker/tptracker_api.h): position plus
-//     whether the check is reachable with the current items and seed settings. Until TPTracker
-//     exports that service this source is simply absent.
-//   - The Dusklight Item Tracker, over loopback HTTP (src/tracker/tracker_client): positions only;
-//     collected is read here from the save with the flags its key names (chest box, item bit,
-//     poe switch), so a check is either open or done.
-// Gold: reachable (or open, reachability unknown). Pale gold: TPTracker cannot tell. Dark grey:
-// not reachable yet. Small grey: collected. Not yet checked against the real game.
-
-bool trackerCheckCollected(const dsc::tracker::CheckPlace& place,
-    const dsc::tracker::CheckRef& ref) {
-    switch (ref.kind) {
-    case dsc::tracker::CheckKind::Chest:
-        return dComIfGs_isTbox(ref.number) != 0;
-    case dsc::tracker::CheckKind::Freestanding:
-        return dComIfGs_isItem(ref.number, -1);
-    case dsc::tracker::CheckKind::Poe:
-        return place.room >= 0 && dComIfGs_isSwitch(ref.number, place.room) != 0;
-    default:
-        return false;  // a check the save cannot tell us about: shown as open
-    }
-}
-
-// TPTracker's own check data (read from its bundle, tracker/tptracker_data.hpp): where every check
-// is and which save flag says it is done, whichever randomizer (Dusklight's or Archipelago) is in
-// use. Open checks are gold, collected ones small grey; with the Archipelago mod installed (its
-// proposed checks service, tracker/ap_checks_api.h) its own logic adds reachable / not yet.
-bool tpCheckCollected(const dsc::tracker::TpCheck& c) {
-    using dsc::tracker::FlagKind;
-    switch (c.kind) {
-    case FlagKind::Chest:
-        return dComIfGs_isStageTbox(c.save, c.flag) != 0;
-    case FlagKind::Switch:
-        return dComIfGs_isStageSwitch(c.save, c.flag) != 0;
-    case FlagKind::Item:
-        // Stage item bits are only reachable for the stage being played, which is the one drawn.
-        return dComIfGs_isItem(c.flag, -1);
-    case FlagKind::Event:
-        return dComIfGs_isEventBit((u16)c.flag) != 0;
-    default:
-        return false;  // nothing in the save tells: shown as open
-    }
-}
-
-void appendTpTrackerDataMarkers(const char* stage, std::vector<dsc::tracker::MapMarker>& out) {
-    const std::vector<dsc::tracker::TpCheck>* checks = dsc::tracker::tptracker_data_checks(stage);
-    if (checks == NULL) {
-        return;
-    }
-    out.reserve(checks->size());
-    for (const dsc::tracker::TpCheck& c : *checks) {
-        // The same step the game takes for its own markers (d_tresure): the room's offset and
-        // rotation into map coordinates.
-        BE(Vec) p;
-        p.x = c.pos[0];
-        p.y = c.pos[1];
-        p.z = c.pos[2];
-        dMapInfo_n::correctionOriginPos((s8)c.room, &p);
-        dsc::tracker::MapMarker m;
-        m.x = p.x;
-        m.z = p.z;
-        m.floor = s_dmapAvailable ? (int)dMapInfo_c::calcFloorNo(c.pos[1], true, c.room) : INT_MIN;
-        m.state = dsc::tracker::MarkerState::Accessible;
-        // With the Archipelago mod installed, its logic says what can be reached and what is
-        // done; its answer is for the connected slot, so the save's flags only speak when it is
-        // silent about a check.
-        if (!dsc::tracker::ap_check_state(c.name.c_str(), m.state) && tpCheckCollected(c)) {
-            m.state = dsc::tracker::MarkerState::Done;
-        }
-        out.push_back(m);
-    }
-}
-
-// The current stage's markers from the best source there is (see above); empty when none.
-const std::vector<dsc::tracker::MapMarker>& currentStageMarkers() {
-    static std::vector<dsc::tracker::MapMarker> markers;
-    const char* stage = dComIfGp_getStartStageName();
-    if (dsc::tracker::tptracker_markers(stage, markers)) {
-        return markers;
-    }
-    markers.clear();
-    const std::vector<dsc::tracker::CheckPlace>* places =
-        dsc::tracker::available() ? dsc::tracker::places_for(stage) : NULL;
-    if (places != NULL) {
-        markers.reserve(places->size());
-        for (const dsc::tracker::CheckPlace& place : *places) {
-            const dsc::tracker::CheckRef ref = dsc::tracker::parse_check_key(place.key);
-            dsc::tracker::MapMarker m;
-            m.x = place.x;
-            m.z = place.z;
-            m.floor = place.floor;
-            m.state = trackerCheckCollected(place, ref) ? dsc::tracker::MarkerState::Done
-                                                        : dsc::tracker::MarkerState::Accessible;
-            markers.push_back(m);
-        }
-    }
-    if (markers.empty() && dsc::tracker::enabled()) {
-        appendTpTrackerDataMarkers(stage, markers);
-    }
-    return markers;
-}
-
-// A small diamond drawn as geometry (stacked rects), so it stays crisp at any zoom.
-void drawCheckMarker(f32 x, f32 y, dsc::tracker::MarkerState state) {
-    constexpr GXColor kOutline = {24, 22, 18, 235};
-    constexpr GXColor kReachable = {240, 200, 90, 255};
-    constexpr GXColor kUnknown = {196, 178, 128, 230};
-    constexpr GXColor kBlocked = {92, 90, 86, 230};
-    constexpr GXColor kDone = {130, 126, 116, 200};
-    f32 r = 6.0f;
-    GXColor fill = kReachable;
-    switch (state) {
-    case dsc::tracker::MarkerState::Unknown:
-        r = 5.0f;
-        fill = kUnknown;
-        break;
-    case dsc::tracker::MarkerState::Inaccessible:
-        r = 5.0f;
-        fill = kBlocked;
-        break;
-    case dsc::tracker::MarkerState::Done:
-        r = 4.0f;
-        fill = kDone;
-        break;
-    default:
-        break;
-    }
-    for (int pass = 0; pass < 2; pass++) {
-        const f32 rr = pass == 0 ? r + 1.5f : r;
-        const GXColor col = pass == 0 ? kOutline : fill;
-        constexpr int kSteps = 4;
-        for (int i = 0; i < kSteps; i++) {
-            const f32 half = rr * (f32)(kSteps - i) / (f32)kSteps;  // widest in the middle
-            const f32 dy0 = rr * (f32)i / (f32)kSteps;
-            const f32 dy1 = rr * (f32)(i + 1) / (f32)kSteps;
-            fillRect(x - half, y - dy1, x + half, y - dy0, col);
-            fillRect(x - half, y + dy0, x + half, y + dy1, col);
-        }
-    }
-}
-
-// Draws the current stage's checks through `project` (map coordinates -> screen; false when off
-// the drawn map). floor: only checks on this floor (checks without a floor always); INT32_MIN for
-// any floor.
-template <typename Project>
-void drawTrackerChecks(Project project, int floor) {
-    const std::vector<dsc::tracker::MapMarker>& markers = currentStageMarkers();
-    if (markers.empty()) {
-        return;
-    }
-    for (int rank = 0; rank <= 3; rank++) {
-        for (const dsc::tracker::MapMarker& m : markers) {
-            if (dsc::tracker::marker_draw_rank(m.state) != rank) {
-                continue;
-            }
-            if (floor != INT32_MIN && m.floor != INT_MIN && m.floor != floor) {
-                continue;
-            }
-            f32 sx = 0.0f;
-            f32 sy = 0.0f;
-            if (project(m.x, m.z, &sx, &sy)) {
-                drawCheckMarker(sx, sy, m.state);
-            }
-        }
-    }
-}
-
 void dmapDrawOverlays(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor) {
     const f32 mapCx = bx + drawW * 0.5f;
     const f32 mapCy = by + drawH * 0.5f;
@@ -654,7 +486,7 @@ void dmapDrawOverlays(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor) {
             }
         }
         // Randomizer checks on the floor being shown (under the player arrow).
-        drawTrackerChecks(
+        drawStageChecks(
             [&](f32 x, f32 z, f32* o_x, f32* o_y) {
                 projectOnMap(s_dmapView, mapCx, mapCy, drawW, drawH, x, z, o_x, o_y);
                 return onMap(*o_x, *o_y);
@@ -1300,12 +1132,12 @@ void drawAreaMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     setWinScissor(x0, y0, x1, y1);
     s_mapPic->setAlpha(mulDrawAlpha(0xFF));
     s_mapPic->draw(x0, y0, drawW, drawH, false, false, false);
-    drawTrackerChecks(
+    drawStageChecks(
         [&](f32 x, f32 z, f32* o_x, f32* o_y) {
             projectOnMap(s_areaView, midX, midY, drawW, drawH, x, z, o_x, o_y);
             return *o_x >= x0 && *o_x <= x1 && *o_y >= y0 && *o_y <= y1;
         },
-        INT32_MIN);
+        INT_MIN);
     applyWinClip();
     dComIfGp_getCurrentGrafPort()->setup2D();
 
@@ -1673,6 +1505,7 @@ struct WorldZone {
     f32 sumZ;
     int done;
     int total;
+    dsc::tracker::MarkerGroup states;  // of the zone's checks
 };
 
 // Fills `zones` for region `regionNo` (1-based, as in the stage table). Empty when TPTracker's
@@ -1711,15 +1544,17 @@ void buildWorldZones(int regionNo, std::vector<WorldZone>& zones) {
                 zone = &z;
             }
         }
-        if (zone == NULL) {
-            zones.push_back({});
-            zone = &zones.back();
-            snprintf(zone->label, sizeof(zone->label), "%s", label);
-            zone->sumX = zone->sumZ = 0.0f;
-            zone->done = zone->total = 0;
-        }
         const bool loaded = here != NULL && strcmp(here, e.mName) == 0;
         for (const dsc::tracker::TpCheck& c : *checks) {
+            dsc::tracker::MarkerState state = dsc::tracker::MarkerState::Unknown;
+            if (!tpCheckState(c, loaded, state)) {
+                continue;  // not randomized
+            }
+            if (zone == NULL) {
+                zones.push_back({});
+                zone = &zones.back();
+                snprintf(zone->label, sizeof(zone->label), "%s", label);
+            }
             BE(Vec) p;
             p.x = c.pos[0];
             p.y = c.pos[1];
@@ -1730,14 +1565,7 @@ void buildWorldZones(int regionNo, std::vector<WorldZone>& zones) {
             zone->sumX += p.x + region->originX + (f32)e.mOffsetX;
             zone->sumZ += p.z + region->originZ + (f32)e.mOffsetZ;
             zone->total++;
-            dsc::tracker::MarkerState state = dsc::tracker::MarkerState::Accessible;
-            if (!dsc::tracker::ap_check_state(c.name.c_str(), state)) {
-                // Stage item bits are only readable for the stage being played.
-                const bool readable = c.kind != dsc::tracker::FlagKind::Item || loaded;
-                if (readable && tpCheckCollected(c)) {
-                    state = dsc::tracker::MarkerState::Done;
-                }
-            }
+            zone->states.counts[static_cast<int>(state)]++;
             if (state == dsc::tracker::MarkerState::Done) {
                 zone->done++;
             }
@@ -1949,7 +1777,7 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
             }
             char line[72];
             snprintf(line, sizeof(line), "%s  %d/%d", z.label, z.done, z.total);
-            constexpr f32 kW = 150.0f;
+            constexpr f32 kW = 172.0f;
             constexpr f32 kH = 18.0f;
             // Plain white on near-black: the map's own browns have no contrast over the region
             // pictures. Finished zones step back to grey.
@@ -1964,7 +1792,19 @@ void drawWorldMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
             fillRect(l, b - 1.0f, r, b, kEdge);
             fillRect(l, t, l + 1.0f, b, kEdge);
             fillRect(r - 1.0f, t, r, b, kEdge);
-            drawTextFittedCentered(sx, sy + 5.0f, 12.0f, 7.0f, kW - 8.0f,
+            // Its marker as on the area map, then the tally, and how many are in logic now.
+            drawCheckMarker(l + 11.0f, sy, z.states.best(), z.states.worst());
+            const int ready = z.states.counts[static_cast<int>(MarkerState::Accessible)];
+            f32 textR = r - 6.0f;
+            if (ready > 0) {
+                char num[12];
+                snprintf(num, sizeof(num), "%d", ready);
+                textR -= measureText(12.0f, num);
+                drawText(textR, sy + 5.0f, 12.0f, 0x20E020FFu, "%s", num);
+                textR -= 6.0f;
+            }
+            const f32 textL = l + 21.0f;
+            drawTextFittedCentered((textL + textR) * 0.5f, sy + 5.0f, 12.0f, 7.0f, textR - textL,
                 z.done == z.total ? 0xB4B4B4FFu : 0xFFFFFFFFu, line);
         }
         char label[96];
@@ -2039,7 +1879,9 @@ void drawMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         if (drawDungeonMapContent(x0, y0, x1, y1)) {
             drawOoccooButton(x0, y1);
             drawMapNamePlate(x0, y0);
+            drawCheckList(x0, y0, x1, y1);
         } else {
+            closeCheckList();
             // Either the companion yielded because the game's own dungeon
             // map screen is up (point the player there), or the first render
             // (palette mount / renderer create) is still pending.
@@ -2072,6 +1914,11 @@ void drawMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     drawOoccooButton(x0, y1);
     drawMapNamePlate(x0, y0);
     drawMapCaption(x0, y1);
+    if (s_mapWorldView) {
+        closeCheckList();
+    } else {
+        drawCheckList(x0, y0, x1, y1);
+    }
     // Overworld minimap has no floors: the context tab shows Warp, not Floor.
     s_dmapFloorRectCount = 0;
     s_dmapFloorPickOpen = false;

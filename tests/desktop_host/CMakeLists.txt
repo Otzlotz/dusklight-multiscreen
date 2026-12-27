@@ -79,6 +79,7 @@ add_executable(desktop_host
         ${_root}/src/tracker/tptracker_data.cpp
         ${_root}/src/tracker/tptracker_guide.cpp
         ${_root}/src/tracker/seed_lookup.cpp
+        ${_root}/src/tracker/rando_logic.cpp
         ${_root}/src/tracker/zip_read.cpp
 )
 target_include_directories(desktop_host PRIVATE

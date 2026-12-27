@@ -70,10 +70,14 @@ add_mod(com.otzlotz.dusklight_multiscreen
         src/tracker/tptracker_data.cpp
         src/tracker/tptracker_guide.cpp
         src/tracker/seed_lookup.cpp
+        src/tracker/rando_logic.cpp
+        src/tracker/check_inventory.cpp
+        src/tracker/check_markers.cpp
         src/tracker/zip_read.cpp
         src/multiscreen/multiscreen_display.cpp
         src/multiscreen/multiscreen.cpp
         src/multiscreen/multiscreen_areamap.cpp
+        src/multiscreen/multiscreen_checks.cpp
         src/multiscreen/multiscreen_collect.cpp
         src/multiscreen/multiscreen_dmap.cpp
         src/multiscreen/multiscreen_functional.cpp

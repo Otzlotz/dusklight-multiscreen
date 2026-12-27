@@ -12,8 +12,7 @@ second-screen map the way TPTracker marks them on the pause map. TPTracker keeps
 and rendering; it only answers "which checks are on this stage's map, where, and in what state".
 
 The companion already imports the service as **optional** and uses it as soon as it exists.
-Until then it falls back to positions from the Dusklight Item Tracker without reachability, or
-shows nothing. Nothing changes for TPTracker users who do not have the companion.
+Until then it reads TPTracker's bundled check data and works out reachability itself. Nothing changes for TPTracker users who do not have the companion.
 
 ## The interface
 
@@ -112,7 +111,7 @@ Notes for the provider:
 ## On the companion's side
 
 - `src/tracker/tptracker_source.cpp` reads the service and turns entries into map markers.
-- `src/multiscreen/multiscreen_pages.cpp` (`currentStageMarkers`, `drawTrackerChecks`) draws them:
-  gold for reachable, pale gold for unknown, dark grey for not reachable yet, small grey for
+- `src/multiscreen/multiscreen_checks.cpp` (`currentStageMarkers`, `drawStageChecks`) draws them:
+  green for reachable, light grey for unknown, red for not reachable yet, small and dark for
   obtained.
 - `tests/desktop_host` runs the consumer against a stand-in service (three checks, three states).

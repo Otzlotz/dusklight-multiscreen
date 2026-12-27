@@ -9,6 +9,7 @@
 //   multiscreen_icons.cpp      item/collect icon caches (all static buffers)
 //   multiscreen_touch.cpp      touch input, drag & drop, equip actions
 //   multiscreen_pages.cpp      MAP / ITEMS page content
+//   multiscreen_checks.cpp     randomizer checks on the maps
 //   multiscreen_collect.cpp    COLLECT page content
 //   multiscreen_dmap.cpp       live dungeon-map renderer (menu-map reuse)
 //   multiscreen_hud.cpp        shared + Cinematic HUD widgets
@@ -22,6 +23,8 @@
 #include "JSystem/J2DGraph/J2DGrafContext.h"
 #include <atomic>
 #include <cstdint>
+#include <functional>
+#include <string>
 
 #include "dolphin/types.h"
 #include "dolphin/gx/GXStruct.h"
@@ -31,6 +34,7 @@
 #include "d/d_save.h"
 #include "dusk/multiscreen_display.h"
 #include "../../map_view.hpp"
+#include "../../tracker/check_markers.hpp"
 
 class J2DPicture;
 class J2DPane;
@@ -573,6 +577,10 @@ extern std::atomic<bool> s_batteryCharging;
 void drawGuideOverlay(f32 x0, f32 y0, f32 x1, f32 y1);
 bool handleGuideTouch(f32 tx, f32 ty);
 bool guideIsOpen();
+// Opens the reader at a randomizer check's entry in TPTracker's guide; false when there is none.
+bool guideOpenCheck(const std::string& name);
+// A check marker opened it, so Back returns to the map.
+bool guideOpenedFromMap();
 void guideOpen();
 void guideClose();
 void guideBack();
@@ -755,6 +763,24 @@ extern bool s_mapWorldView;
 extern bool s_worldTapReq;
 extern f32 s_worldTapX;
 extern f32 s_worldTapY;
+// Randomizer checks on the maps, multiscreen_checks.cpp. A tap on the area or dungeon map
+// (released without dragging) is taken by the next draw: on a marker it opens the check's guide
+// entry, or a list when several checks share the spot. The list is modal over the map window.
+extern bool s_checkTapReq;
+extern f32 s_checkTapX;
+extern f32 s_checkTapY;
+extern f32 s_scrollCheckList;
+bool checkListOpen();
+void closeCheckList();
+void drawCheckList(f32 x0, f32 y0, f32 x1, f32 y1);
+// `project` turns map coordinates into canvas ones, false when off the drawn map. floor: only
+// the checks on it and those without one; INT_MIN for all.
+void drawStageChecks(const std::function<bool(f32, f32, f32*, f32*)>& project, int floor);
+// A marker split into two colours where the checks it stands for differ.
+void drawCheckMarker(f32 x, f32 y, dsc::tracker::MarkerState best, dsc::tracker::MarkerState worst);
+// The state of one of TPTracker's checks; false when the seed does not have it. `loaded`: its
+// stage is the one being played.
+bool tpCheckState(const dsc::tracker::TpCheck& c, bool loaded, dsc::tracker::MarkerState& out);
 extern f32 s_mapWorldToggleRect[4];
 
 // The map window in canvas units, published by the page draw. The companion's map renders take
