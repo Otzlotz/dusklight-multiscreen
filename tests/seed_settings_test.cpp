@@ -5,10 +5,10 @@
 using namespace dsc::tracker;
 
 TEST(SeedSettings, ParsesTheSettingsBlock) {
-    const SeedSettings s = parse_seed_settings(
+    const SeedSettings s = seed_settings_from(parse_settings_map(
         "Seed: X\r\nGolden Bugs: Off\nSky Characters: Off\nGifts From NPCs: On\n"
         "Shop Items: On\nHidden Skills: Off\nHidden Rupees: On\nFreestanding Rupees: Off\n"
-        "Poe Souls: Overworld\n");
+        "Poe Souls: Overworld\n"));
     EXPECT_FALSE(s.goldenBugs);
     EXPECT_FALSE(s.skyCharacters);
     EXPECT_TRUE(s.gifts);
@@ -18,12 +18,13 @@ TEST(SeedSettings, ParsesTheSettingsBlock) {
 }
 
 TEST(SeedSettings, UnknownSettingsShowEverythingButNonChecks) {
-    const SeedSettings s = parse_seed_settings("");
+    const SeedSettings s = seed_settings_from({});
     for (const char* c : {"Golden Bug", "Shop", "Poe", "Golden Wolf", "Rupee - Hidden"}) {
         EXPECT_TRUE(check_included(category_bit(c), s)) << c;
     }
     EXPECT_FALSE(check_included(category_bit("Hint Sign"), s));
     EXPECT_FALSE(check_included(category_bit("Non-Item Location"), s));
+    EXPECT_FALSE(check_included(category_bit("Twilit Insect"), s));
 }
 
 TEST(SeedSettings, GroupsFollowTheirSetting) {

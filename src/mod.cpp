@@ -2,7 +2,7 @@
 #include "hooks.hpp"
 #include "slots.hpp"
 #include "present.hpp"
-#include "tracker/ap_checks_api.h"
+#include "tracker/ap_tracker_api.h"
 #include "tracker/check_markers.hpp"
 #include "tracker/tptracker_api.h"
 #include "tracker/tracker_client.hpp"
@@ -48,9 +48,8 @@ IMPORT_SERVICE(WindowService, svc_window);
 IMPORT_OPTIONAL_SERVICE(NetService, svc_net);
 // Optional: TPTracker's checks with reachability, once it exports this (proposed) service.
 IMPORT_OPTIONAL_SERVICE(TpTrackerChecksService, svc_tptracker);
-// Optional: the Archipelago mod's check status (in logic / not yet / done), once it exports this
-// (proposed) service. Only when that mod is installed.
-IMPORT_OPTIONAL_SERVICE(ApChecksService, svc_ap_checks);
+// Optional: the Archipelago mod's tracker (in logic / not yet / done per check), from its v1.9 on.
+IMPORT_OPTIONAL_SERVICE(ApTrackerService, svc_ap_tracker);
 // Which slot is loaded, so the maps follow that save's randomizer seed (tptracker_source.cpp).
 IMPORT_OPTIONAL_SERVICE(SaveService, svc_save);
 
@@ -186,6 +185,7 @@ MOD_EXPORT ModResult mod_update(ModError*) {
     dsc::desktop::update();
     dsc::present::update();
     dsc::tracker::update();
+    dsc::tracker::update_inventory();
     pump_input();
     run_companion_frame();
     return MOD_OK;

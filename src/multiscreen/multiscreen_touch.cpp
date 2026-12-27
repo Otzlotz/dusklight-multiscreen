@@ -642,11 +642,16 @@ u8 gearItemFor(int idx) {
     }
 }
 
+// The press landed on the bare map, not on one of its buttons or an overlay: its release may tap
+// a check marker.
+static bool s_checkTapArmed = false;
+
 void handleTouch(f32 w, f32 h) {
     const uint32_t packed = s_pendingTouch.exchange(~0u);
     if (packed == ~0u) {
         return;
     }
+    s_checkTapArmed = false;
     // Cutscene: the tap is consumed (not queued for later) and ignored —
     // nothing on the companion is operable during an event. Gated on the
     // LIVE event state, not the dim level: the dim takes ~10 frames to
@@ -863,6 +868,10 @@ void handleTouch(f32 w, f32 h) {
         if (s_page.load() == PAGE_COLLECTION) {
             handleCollectTouch(tx, ty);
         } else if (s_page.load() == PAGE_MAP) {
+            if (checkListOpen() && rectHit(s_contentRect, tx, ty)) {
+                s_checkTapArmed = true;  // modal: the release picks a row, scrolls or closes
+                return;
+            }
             // Ooccoo quick-use. One tap: her own two-choice message is the
             // confirm step (see drawOoccooButton).
             if (rectHit(s_ooccooBtnRect, tx, ty)) {
@@ -899,7 +908,9 @@ void handleTouch(f32 w, f32 h) {
                     s_dmapFollow = true;
                     s_dmapFloorSel = DMAP_FLOOR_FOLLOW;
                 }
+                return;
             }
+            s_checkTapArmed = true;
         }
         return;
     }
@@ -924,7 +935,7 @@ void processWheel(f32 w, f32 h) {
     if (!overContent) {
         return;
     }
-    if (s_page.load() == PAGE_MAP && !guideIsOpen()) {
+    if (s_page.load() == PAGE_MAP && !guideIsOpen() && !checkListOpen()) {
         s_mapZoomFocusX.store(tx);
         s_mapZoomFocusY.store(ty);
         s_mapPinchDeltaMilli.fetch_add((int)((std::pow(1.1f, notches) - 1.0f) * 1000.0f));
@@ -935,6 +946,8 @@ void processWheel(f32 w, f32 h) {
     f32* scrollVar = NULL;
     if (guideIsOpen()) {
         scrollVar = &s_scrollGuide;
+    } else if (checkListOpen()) {
+        scrollVar = &s_scrollCheckList;
     } else if (s_page.load() == PAGE_COLLECTION) {
         const int ctab = s_collectTab.load();
         if (ctab == 3 || ctab == 4) {
@@ -966,6 +979,7 @@ void processDragTouch(f32 w, f32 h) {
         s_dragging = false;
         s_dragSlot = -1;
         s_readerTapCand = -1;
+        s_checkTapArmed = false;
         s_leftBoxSwipe = false;
         s_leftBoxTracking = false;
         // A held touch button releases like a lifted finger.
@@ -981,7 +995,7 @@ void processDragTouch(f32 w, f32 h) {
     // the side columns don't drag it; and never under the open guide, which
     // owns the content window.
     const bool onMapPage = s_page.load() == PAGE_MAP && s_downOnContent &&
-        !s_pageSliding && !guideIsOpen();
+        !s_pageSliding && !guideIsOpen() && !checkListOpen();
     // Scrollable list under the finger: the guide reader, skills/mail lists and
     // the open reader body. Vertical drags feed its scroll offset; the
     // draws clamp it.
@@ -990,6 +1004,8 @@ void processDragTouch(f32 w, f32 h) {
     // column or the tab strip is not a scroll of the reader.
     if (guideIsOpen() && s_downOnContent) {
         scrollVar = &s_scrollGuide;
+    } else if (checkListOpen() && s_downOnContent) {
+        scrollVar = &s_scrollCheckList;
     } else if (s_page.load() == PAGE_COLLECTION) {
         const int ctab = s_collectTab.load();
         if (ctab == 3 || ctab == 4) {
@@ -1134,6 +1150,19 @@ void processDragTouch(f32 w, f32 h) {
             s_worldTapReq = true;
             s_worldTapX = tx;
             s_worldTapY = ty;
+        }
+    }
+    // Area and dungeon map: the same kind of tap picks a check marker, or a row of its list.
+    if (s_checkTapArmed) {
+        s_checkTapArmed = false;
+        const f32 tdx = tx - s_downX;
+        const f32 tdy = ty - s_downY;
+        if (s_page.load() == PAGE_MAP && (s_dmapAvailable || !s_mapWorldView) && s_downOnContent &&
+            !guideIsOpen() && tdx * tdx + tdy * tdy <= 100.0f)
+        {
+            s_checkTapReq = true;
+            s_checkTapX = tx;
+            s_checkTapY = ty;
         }
     }
     // Deferred reader-row tap: fires only if the finger stayed within the

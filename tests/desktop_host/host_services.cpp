@@ -8,7 +8,7 @@
 #include "mods/svc/net.h"
 #include "mods/svc/host.h"
 #include "mods/svc/save.h"
-#include "tracker/ap_checks_api.h"
+#include "tracker/ap_tracker_api.h"
 #include "tracker/tptracker_api.h"
 #include "mods/svc/ui.h"
 #include "mods/svc/window.h"
@@ -43,7 +43,7 @@ const NetService* svc_net = nullptr;
 const TpTrackerChecksService* svc_tptracker = nullptr;
 // Optional in the mod and absent here, as in a Dusklight without the Archipelago checks mod or
 // the save service: the tracker code must cope with both being NULL.
-const ApChecksService* svc_ap_checks = nullptr;
+const ApTrackerService* svc_ap_tracker = nullptr;
 const SaveService* svc_save = nullptr;
 const HostService* svc_host = nullptr;
 

@@ -540,11 +540,11 @@ void drawContextTab(f32 x0, f32 y0, f32 x1, f32 y1) {
         break;
     }
     case CTX_BACK: {
-        // In the guide this steps out to the section list, and calling it
-        // "Back" collides with the < > buttons at the top of the reader.
+        // In the guide this steps out to the section list (or to the map, when a
+        // check marker opened it), and calling the former "Back" collides with the < > buttons at the top of the reader.
         drawTextFittedCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 5.0f, 13.0f, 8.0f,
             (x1 - x0) - 10.0f, TEXT_TAB_ACTIVE,
-            guideIsOpen() ? txt(STR_GUIDE_LIST) : localizedWord(0x0054, "Back"));
+            guideIsOpen() && !guideOpenedFromMap() ? txt(STR_GUIDE_LIST) : localizedWord(0x0054, "Back"));
         break;
     }
     default:
@@ -695,6 +695,9 @@ void touchEvent(int action, float u, float v) {
 void pinchZoom(float factor, float u, float v) {
     if (guideIsOpen()) {
         return;  // the reader has the window; a pinch must not reach the map
+    }
+    if (checkListOpen()) {
+        return;  // likewise the check list
     }
     // Same rule as the pan: the gesture has to have started over the map.
     if (s_downOnContent && factor > 0.2f && factor < 5.0f) {

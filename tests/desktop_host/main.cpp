@@ -320,13 +320,13 @@ int main(int argc, char** argv) {
         }
         std::vector<dsc::tracker::MapMarker> markers;
         if (dsc::tracker::tptracker_markers("D_MN05", markers)) {
-            int counts[4] = {};
+            int counts[dsc::tracker::kMarkerStates] = {};
             for (const auto& m : markers) {
                 counts[static_cast<int>(m.state)]++;
             }
             std::printf("[tptracker] %zu markers: accessible=%d unknown=%d inaccessible=%d "
-                        "done=%d floor1=%d\n", markers.size(), counts[0], counts[1], counts[2],
-                counts[3], markers.size() > 1 ? markers[1].floor : -99);
+                        "done=%d floor1=%d\n", markers.size(), counts[0], counts[2], counts[3],
+                counts[4], markers.size() > 1 ? markers[1].floor : -99);
         } else {
             std::printf("[tptracker] not available\n");
         }

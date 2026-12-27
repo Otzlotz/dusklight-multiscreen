@@ -132,56 +132,70 @@ cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir b
 - **FPS counter on bottom screen**, **Walkthrough guide**.
 - **Second screen window**, **Borderless window**, **UI size**.
 
-## Randomizer checks on the map (Dusklight Item Tracker)
+## Randomizer checks on the map
 
-With the [Dusklight Item Tracker](https://github.com/Aldeus-Vip/Item_Tracker_Mod_for_Dusklight_Randomizer)
-by Aldeus-Vip installed (in Dusklight's mod installer; it needs the Dusklight Randomizer), the
-second screen's map marks every randomizer check of the current area: **gold** while open,
-**grey** once collected. Works on the area map and on dungeon maps (the floor being shown).
-Toggle with **Randomizer checks on map**; if you changed the tracker's port in its own panel, set
-**Item Tracker port** to match.
+The second screen's maps mark every randomizer check of the current area, with PopTracker's
+colours:
 
-How it works (`src/tracker/`):
+| Mark | Meaning |
+|---|---|
+| **green** | in logic: can be collected now |
+| **yellow** | can be reached, but only with a trick the seed's logic does not expect |
+| **red** (a little smaller) | not reachable with your items yet |
+| **light grey** | nothing can tell (no seed found, or it depends on a shuffled entrance) |
+| **small, dark** | collected |
 
-- The tracker serves its data over plain HTTP on the loopback interface (default
-  `http://127.0.0.1:38100/`, its `docs/protocol.md`). Dusklight's `HttpService` only speaks HTTPS,
-  so the companion opens a `NetService` TCP stream and sends the GET itself
-  (`tracker_client.cpp`); `NetService` is an optional import, so the mod loads without it.
-- It asks `/check-places` every few seconds while the tracker is still reading the game files,
-  then keeps the places and stops asking. With no tracker running the connection is refused and
-  retried every 15 seconds, quietly.
-- Where a check is comes from the tracker (map coordinates, the same ones the companion's maps
-  use). Whether it is collected is read from the save, with the flags its key names
-  (`chest:<stage>:<box>`, `freestanding:<stage>:<item bit>`, `poe:<stage>:<switch>`).
-- `tracker_protocol.cpp` (HTTP parsing, the JSON, the keys) has unit tests; the desktop self-test
-  runs the client against a fake tracker. Not yet checked against the real tracker in the game.
+Checks at the same spot (everything inside a cave sits at its entrance) share a mark. It is split
+in two when they differ: the best one's colour left, the worst one's right.
 
-### Without any tracker running: TPTracker's data
+**Tap a mark** to open its entry in the TPTracker check guide (see *Second-screen view options*);
+*Back* returns to the map. Where several checks are under your finger a list opens first, each
+with its colour. The world map shows a mark, the collected/total tally and, in green, how many
+checks are in logic for each loading zone of the selected region.
 
-If TPTracker is installed and no Item Tracker is answering, the map reads TPTracker's bundled
-`res/catalogue.json` and `res/positions.json` straight from its `.dusk` in the mods folder
-(`src/tracker/zip_read.cpp`, `tptracker_data.cpp`). Every check of the stage is marked, **gold**
-while open and **small grey** once collected, from the save's chest, item, switch and event
-flags. The data does not depend on the seed, so it works the same with the Dusklight Randomizer
-and with Archipelago. Checks inside a building or cave are shown at its entrance in the
-overworld. There is no reachability from this source (that needs the service below), and the
-positions have not been checked against the real game yet.
+Works on the area map and on dungeon maps (the floor being shown). Toggle with **Randomizer checks
+on map**.
 
-With the Dusklight Archipelago mod installed, and once it exports the checks service
-([`integrations/archipelago/`](integrations/archipelago/README.md), a small patch for that mod),
-the same markers also show **dark grey** for checks not in logic yet, from the mod's own tracker
-logic. The companion never copies that logic; without the export nothing changes.
+What to install:
 
-### With reachability: TPTracker
+- **Dusklight Randomizer**: [TPTracker](https://github.com/mtrevor2/TP_Tracker) (mikey022, in the
+  mod installer).
+- **Archipelago**: the Dusklight Archipelago mod 1.9 or later, and TPTracker for the places and the
+  guide.
+- With only the
+  [Dusklight Item Tracker](https://github.com/Aldeus-Vip/Item_Tracker_Mod_for_Dusklight_Randomizer)
+  (Aldeus-Vip), open checks are light grey: it knows where they are, not whether they can be
+  reached. If you changed its port in its own panel, set **Item Tracker port** to match.
 
-[TPTracker](https://github.com/mtrevor2/TP_Tracker) (mikey022, also in the mod installer) works out
-which checks are reachable with your items and seed settings. It does not share that with other
-mods yet, so this repository proposes a small service for it
-([`integrations/tptracker/README.md`](integrations/tptracker/README.md), interface in
-`src/tracker/tptracker_api.h`). The companion already imports it as optional: as soon as TPTracker
-exports it, the map shows **gold** for reachable, **pale gold** for unknown, **dark grey** for not
-reachable yet and **small grey** for collected, and prefers it over the Item Tracker. Until then
-nothing changes.
+Not yet checked in the real game.
+
+### How it works (`src/tracker/`)
+
+Sources, best first:
+
+1. **TPTracker's service**, once it exports one: this repository proposes it in
+   [`integrations/tptracker/README.md`](integrations/tptracker/README.md) (interface in
+   `tptracker_api.h`, imported as optional).
+2. **TPTracker's data**: `res/catalogue.json` and `res/positions.json` are read straight from its
+   `.dusk` in the mods folder (`zip_read.cpp`, `tptracker_data.cpp`). Collected comes from the
+   save's chest, item, switch and event flags. Whether an open check can be reached comes from
+   - the **Archipelago mod's tracker service** while one of its saves is played
+     (`ap_tracker_api.h`): only the room's checks are shown, with that mod's own answers. Its "not
+     yet" turns yellow where this mod's logic finds a way with a trick;
+   - otherwise this mod's own logic (`rando_logic.cpp`). It follows the randomizer generator's
+     rules over the catalogue's world graph, with the settings of the loaded slot's seed and the
+     items in the save (`check_inventory.cpp`). It solves three times: strictly, with tricks
+     (*Back Slice as Sword*, *Ball and Chain Webs* and the generator's niche and difficult combat
+     rules), and assuming the best about everything it cannot know. A shuffled entrance's
+     destination is not read, so what lies behind one is never called unreachable.
+3. **The Item Tracker**, over plain HTTP on the loopback interface (default
+   `http://127.0.0.1:38100/`, its `docs/protocol.md`). Dusklight's `HttpService` only speaks HTTPS,
+   so `tracker_client.cpp` sends the GET itself over the optional `NetService`. It asks
+   `/check-places` every few seconds while the tracker is still reading the game files, then keeps
+   the places. With no tracker running it retries every 15 seconds, quietly.
+
+`tests/` covers the logic, the mapping to colours, the grouping and the parsers; the desktop
+self-test runs the client against a fake tracker.
 
 ## Issues from the original Dual Screen Companion (SiggeMcKvack/dusklight-dualscreen-companion)
 
@@ -257,7 +271,7 @@ world map, randomizer checks, pinch input) are Otzlotz's, written with Claude.
 - **Only the checks your seed randomizes**: the Dusklight Randomizer's `settings.yaml` switches
   groups off (Golden Bugs, Sky Characters, Gifts From NPCs, Shop Items, Hidden Skills, Hidden
   Rupees, Freestanding Rupees, Poe Souls); those checks are vanilla and are not marked on the maps.
-  Hint signs are never marked. The settings are those of the seed the loaded save slot was
+  Hint signs and Twilit Insects are never marked. The settings are those of the seed the loaded save slot was
   started with (the randomizer's per-slot seed name, then that seed's Anti-Spoiler Log); without
-  that, the last generated seed's `settings.yaml`. Loading another slot re-reads them. Not used
-  when the Archipelago mod is installed (its own logic decides).
+  that, the last generated seed's `settings.yaml`. Loading another slot re-reads them. In an
+  Archipelago save the room decides instead.
