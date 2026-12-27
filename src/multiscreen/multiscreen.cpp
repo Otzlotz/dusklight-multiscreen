@@ -32,6 +32,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 namespace dusk::companion {
 
@@ -87,9 +89,9 @@ u8 s_denyFlash[4] = {0, 0, 0, 0};
 f32 s_pressAnim[6] = {};
 f32 s_popAnim[4] = {};
 
-// Second-screen dim. Two independent things want to darken the companion,
-// and they must not fight: a SCENE CHANGE (load) and an EVENT (cutscene).
-// The constants were derived from frame traces of real stage changes; the
+// Second-screen dim, for scene changes (loads) and the main screen's own fades
+// to black. A running event (cutscene, conversation) does not darken the panel:
+// it keeps showing everything. The constants were derived from frame traces of real stage changes; the
 // numbers are the evidence, so they are kept in the comments.
 //
 // Phases:
@@ -107,9 +109,6 @@ struct DimState {
     DimPhase phase;
     // Transition dim, 0..1.
     f32 level;
-    // Cutscene dim, 0..1. Ramps 4x faster than `level`, so it is FROZEN for
-    // the duration of a transition rather than allowed to race it.
-    f32 eventLevel;
     // level/cover ratio latched when a load retires; lets the wake trace the
     // game's own fade curve, scaled, with no jump at the handover.
     f32 wakeScale;
@@ -120,7 +119,7 @@ struct DimState {
     int coverIdx;
 };
 
-DimState s_dim = {DIM_IDLE, 0.0f, 0.0f, 0.0f, 0, {0.0f, 0.0f, 0.0f}, 0};
+DimState s_dim = {DIM_IDLE, 0.0f, 0.0f, 0, {0.0f, 0.0f, 0.0f}, 0};
 
 // True for the WHOLE span of a scene change — armed on any transition
 // signal, released only once the world is genuinely live again. Gates the
@@ -509,15 +508,26 @@ void readerZoomOpenFrom(f32 x0, f32 y0, f32 x1, f32 y1) {
 // Publishes s_ctxTabRect. Functional draws it in the left column; Cinematic
 // draws it as an in-window button. The Floor overlay is drawn
 // separately by the caller (Functional: dashboard; Cinematic: map content).
+u32 contextTextColor(bool available) {
+    if (dualscreen::mainHudRestored()) {
+        return available ? TEXT_TAB_ACTIVE : TEXT_DIM;
+    }
+    return available ? TEXT_MAIN : TEXT_DISABLED;
+}
+
 void drawContextTab(f32 x0, f32 y0, f32 x1, f32 y1) {
     bool clickable = false;
     const int action = contextTabAction(&clickable);
     // 3DS: left corners cut to echo the screen edge, right square so the
-    // plate runs flush into the bridge across to the window. Wii U draws
-    // this same plate as a FLOATING in-window button, where that left
-    // chamfer has nothing to hang off — so it stays a plain rectangle there.
-    const int mask = dualscreen::mainHudRestored() ? (1 | 8) : 0;
-    drawChamferPlate(x0, y0, x1, y1, 12.0f, clickable, mask);
+    // plate runs flush into the bridge across to the window. Wii U: the same
+    // plate as the World / Area button above it.
+    const bool functional = dualscreen::mainHudRestored();
+    const f32 k = functional ? 1.0f : s_bandK;
+    if (functional) {
+        drawChamferPlate(x0, y0, x1, y1, 12.0f, clickable, 1 | 8);
+    } else {
+        drawTabPlate(x0, y0, x1 - x0, y1 - y0, false);
+    }
     switch (action) {
     case CTX_WARP:
         drawWarpTab(x0, y0, x1, y1, clickable);
@@ -526,8 +536,8 @@ void drawContextTab(f32 x0, f32 y0, f32 x1, f32 y1) {
         drawFloorTab(x0, y0, x1, y1, clickable);
         break;
     case CTX_INFO: {
-        drawTextFittedCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 5.0f, 13.0f, 8.0f,
-            (x1 - x0) - 10.0f, clickable ? TEXT_TAB_ACTIVE : TEXT_DIM,
+        drawTextFittedCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 5.0f * k, 13.0f * k, 8.0f,
+            (x1 - x0) - 10.0f, contextTextColor(clickable),
             localizedWord(0x005D, "Info"));
         break;
     }
@@ -535,15 +545,15 @@ void drawContextTab(f32 x0, f32 y0, f32 x1, f32 y1) {
         // Same word as the COLLECTION tab, so the two never drift apart.
         char home[48];
         snprintf(home, sizeof(home), "< %s", tabName(PAGE_COLLECTION));
-        drawTextFittedCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 5.0f, 13.0f, 7.5f,
-            (x1 - x0) - 10.0f, clickable ? TEXT_TAB_ACTIVE : TEXT_DIM, home);
+        drawTextFittedCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 5.0f * k, 13.0f * k, 7.5f,
+            (x1 - x0) - 10.0f, contextTextColor(clickable), home);
         break;
     }
     case CTX_BACK: {
         // In the guide this steps out to the section list (or to the map, when a
         // check marker opened it), and calling the former "Back" collides with the < > buttons at the top of the reader.
-        drawTextFittedCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 5.0f, 13.0f, 8.0f,
-            (x1 - x0) - 10.0f, TEXT_TAB_ACTIVE,
+        drawTextFittedCentered((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 5.0f * k, 13.0f * k, 8.0f,
+            (x1 - x0) - 10.0f, contextTextColor(true),
             guideIsOpen() && !guideOpenedFromMap() ? txt(STR_GUIDE_LIST) : localizedWord(0x0054, "Back"));
         break;
     }
@@ -590,11 +600,7 @@ bool hudReady() {
 }
 
 float currentDim() {
-    // The ONE place the two dims are combined. A transition owns the panel
-    // while it runs, but never brightens it: the event ramp is frozen at
-    // whatever it had reached, so a cutscene interrupted by a load stays as
-    // dark as it was instead of flashing.
-    const f32 t = s_dim.level > s_dim.eventLevel ? s_dim.level : s_dim.eventLevel;
+    const f32 t = s_dim.level;
     if (t <= 0.01f) {
         return 0.0f;
     }
@@ -610,7 +616,6 @@ float currentDim() {
 void resetDim() {
     s_dim.phase = DIM_IDLE;
     s_dim.level = 0.0f;
-    s_dim.eventLevel = 0.0f;
     s_dim.wakeScale = 0.0f;
     s_dim.clearFrames = 0;
 }
@@ -943,21 +948,6 @@ void tickDim(bool armed) {
         // only ever one fade on screen, so the plain mirror is exact.
         s_dim.level = cover;
         break;
-    }
-
-    // ---- event (cutscene) dim ----
-    // FROZEN while a transition owns the panel. It ramps at 0.05/frame — four
-    // times the transition rate — and stage changes run a brief event of their
-    // own, so running it during a load produces a fast-dim/flicker-bright pair
-    // either side of the correct curve. Freezing rather than clamping it down
-    // keeps a cutscene interrupted by a load exactly as dark as it was,
-    // instead of flashing bright at the start of the transition.
-    if (!transitionOwnsPanel()) {
-        if (dComIfGp_event_runCheck()) {
-            s_dim.eventLevel = s_dim.eventLevel > 0.95f ? 1.0f : s_dim.eventLevel + 0.05f;
-        } else {
-            s_dim.eventLevel = s_dim.eventLevel < 0.05f ? 0.0f : s_dim.eventLevel - 0.05f;
-        }
     }
 }
 
@@ -1557,12 +1547,25 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
 
     // Controller cluster, top-right (also publishes the equip drop rects —
     // drawEquipTargets and the touch pass read them later this frame).
-    drawItemCluster(x1, HEARTS_H + 42.0f);
+    // Centred between the top bar and what sits at the band's bottom (d-pad, and the dungeon
+    // icons above it, whose room is kept free everywhere so the buttons never move between
+    // areas). Only the Vessel of Light needs the space below and pushes the cluster up.
+    constexpr f32 BAND_BOTTOM = 17.0f;
+    constexpr f32 DUNGEON_ROW_H = 45.0f;
+    const f32 k = s_bandK;
+    const f32 dpadH = 37.0f * k;  // glyph plus its upper label, see drawDpadGlyph
+    f32 clusterY = HEARTS_H + 42.0f;
+    if (!leftVesselAvailable()) {
+        const f32 top = HEARTS_H + 8.0f;
+        const f32 bottom = h - BAND_BOTTOM - dpadH - DUNGEON_ROW_H;
+        const f32 clusterH = 136.0f * k + 22.0f;  // Z's top to B's action word
+        clusterY = std::max(clusterY, (top + bottom - clusterH) * 0.5f + 12.0f * k);
+    }
+    drawItemCluster(x1, clusterY);
     drawSpecialPanel(w, h);
 
-    // Below the controller cluster: tears of light OR dungeon icons — they
-    // never appear at the same time.
-    drawDungeonIcons(x1 - 44.0f, h - TABS_H - 124.0f);
+    // Below the controller cluster: tears of light OR dungeon icons (with the
+    // d-pad, below) — they never appear at the same time.
     drawVesselOfLight(md, x1, h);
 
     const f32 cy0 = HEARTS_H + 8.0f;
@@ -1595,18 +1598,19 @@ void drawDashboardCinematic(dMeter2Draw_c* md, f32 w, f32 h) {
     // Equip drop targets on top of everything in the cluster margin.
     drawEquipTargets();
 
-    // Right band, stacked bottom-up: status row, d-pad.
+    // Right band, stacked bottom-up: status row, d-pad, dungeon icons.
     // Each reports the height it used, so anything hidden (FPS off, no
     // battery, transform still locked) collapses and the rest settles
     // downward instead of leaving a hole.
     // Wider gap above the status row: it reads as part of the tab strip.
     constexpr f32 BAND_GAP_STATUS = 23.0f;
-    f32 bandY = h - 17.0f;
+    f32 bandY = h - BAND_BOTTOM;
     const f32 statusH = drawStatusCorner(x1, bandY);
     if (statusH > 0.0f) {
         bandY -= statusH + BAND_GAP_STATUS;
     }
     drawDpadGlyph(md, x1, bandY);
+    drawDungeonIcons(x1 - 73.0f * k, bandY - dpadH - DUNGEON_ROW_H + 4.0f);
 }
 
 // Functional: the gameplay HUD is on the main screen, so this becomes a
@@ -1671,6 +1675,51 @@ void drawDashboardFunctional(dMeter2Draw_c* md, f32 w, f32 h) {
     }
 }
 
+namespace {
+
+// The game's HUD panes are shared: forceCompanionAlpha pins them opaque for this screen's draw,
+// but the game reads the same alphas back on its next logic frame and hands them on. Left pinned,
+// the lantern gauge and the ammo digits (which copy their item button's alpha) stayed on the main
+// window through cutscenes after the buttons themselves had faded out. So every pane's alpha is
+// put back once the dashboard is drawn. mLifeParentAlpha goes with them: the game re-dims the
+// hearts only when that remembered value differs from the pane.
+class HudAlphaGuard {
+public:
+    explicit HudAlphaGuard(dMeter2Draw_c* md) : m_md(md) {
+        s_saved.clear();
+        if (md == NULL) {
+            return;
+        }
+        m_lifeParentAlpha = md->mLifeParentAlpha;
+        if (md->getMainScreenPtr() != NULL) {
+            save(md->getMainScreenPtr()->getFirstChildPane());
+        }
+    }
+    ~HudAlphaGuard() {
+        for (const auto& [pane, alpha] : s_saved) {
+            pane->setAlpha(alpha);
+        }
+        if (m_md != NULL) {
+            m_md->mLifeParentAlpha = m_lifeParentAlpha;
+        }
+    }
+    HudAlphaGuard(const HudAlphaGuard&) = delete;
+    HudAlphaGuard& operator=(const HudAlphaGuard&) = delete;
+
+private:
+    static void save(J2DPane* pane) {
+        for (; pane != NULL; pane = pane->getNextChildPane()) {
+            s_saved.emplace_back(pane, pane->getAlpha());
+            save(pane->getFirstChildPane());
+        }
+    }
+    dMeter2Draw_c* m_md;
+    f32 m_lifeParentAlpha = 0.0f;
+    static inline std::vector<std::pair<J2DPane*, u8>> s_saved;  // keeps its capacity
+};
+
+}  // namespace
+
 void drawDashboard(float w, float h) {
     // Published for touchEvent, which arrives with normalized coordinates and
     // needs the canvas size to test them against the logical-unit rects.
@@ -1679,6 +1728,7 @@ void drawDashboard(float w, float h) {
     // Undo any idle fade the game applied this frame for whatever this screen
     // still owns. In Functional most of the HUD is back on the main screen and
     // must keep its own fades, so the pin set narrows there.
+    const HudAlphaGuard hudAlpha(meterDraw());
     if (dMeter2Draw_c* mdAlpha = meterDraw()) {
         ga::cast(mdAlpha)->forceCompanionAlpha();
     }
@@ -1757,7 +1807,7 @@ void drawDashboard(float w, float h) {
     s_comboChoiceRects[1][2] = 0.0f;
     drawComboChoice();
 
-    // (The transition and cutscene dims are NOT painted here: they are
+    // (The transition dim is NOT painted here: it is
     // published via currentDim() and applied to the present-time blit — see
     // dualscreen::endHudCapture — so the fade keeps advancing when the HUD
     // tears down and the capture stops refreshing.)
@@ -1768,7 +1818,7 @@ void drawDashboard(float w, float h) {
     processDragTouch(w, h);
     drawDragGhost();
 
-    // Cutscene: an in-flight drag dies with the lights — its release is
+    // Cutscene: an in-flight drag is dropped — its release is
     // ignored (processDragTouch). Live event state, matching the touch gates.
     if (dComIfGp_event_runCheck()) {
         s_dragging = false;

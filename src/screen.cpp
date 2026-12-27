@@ -175,10 +175,13 @@ void shutdown() {
 }
 
 ModResult add_panel_controls(UiElementHandle panel) {
+    if (const ModResult s = svc_ui->pane_add_section(mod_ctx, panel, "Display"); s != MOD_OK) {
+        return s;
+    }
 #if DSC_TOUCHVEIL
     UiControlDesc output = UI_CONTROL_DESC_INIT;
     output.kind = UI_CONTROL_DROPDOWN;
-    output.label = "Second screen output";
+    output.label = "Show second screen on";
     output.help_rml = "Window: a window for a second monitor. Touchveil: the dashboard as a "
                       "Touchveil touch app on its touchscreen (Linux, needs libtouchveil). Auto: "
                       "Touchveil while it runs, the window otherwise.";

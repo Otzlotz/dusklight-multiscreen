@@ -431,7 +431,8 @@ void dMeter2DrawAccess::forceCompanionAlpha() {
     if (!restored && mpButtonCrossParent != NULL) {
         mpButtonCrossParent->setAlphaRate(btn);
     }
-    // X and Y stay on the companion in both modes.
+    // X and Y stay on the companion in both modes. The main window may show them too; drawDashboard
+    // puts every alpha back after the draw (HudAlphaGuard).
     if (mpButtonXY[0] != NULL) {
         mpButtonXY[0]->setAlphaRate(btn);
     }

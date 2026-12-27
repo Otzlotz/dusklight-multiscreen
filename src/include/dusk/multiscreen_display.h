@@ -61,13 +61,16 @@ bool mainHudActive();
 // "Keep HUD on main screen": the game's HUD stays on the main screen untouched (for HUD mods
 // that restyle it); the companion still shows its own copy. Only the main-screen hooks read it.
 bool mainHudKept();
-// "HUD on main window" (Mods panel), independent of the second screen's layout. Three levels:
+// "HUD on main window" (Mods panel), independent of the second screen's layout. The levels:
 //   hide all               the whole HUD is on the second screen;
 //   hearts and buttons only the hearts and A/B/Z stay on the main window, nothing else of the
 //                          HUD does, the vessel of light included (this flag);
+//   hearts, A/B and X/Y    the same plus the X/Y item buttons (mainHudItemButtons() as well);
 //   show all               the game's HUD untouched (mainHudKept()).
 bool mainHudHeartsOnly();
 void setMainHudHeartsOnly(bool heartsOnly);
+bool mainHudItemButtons();
+void setMainHudItemButtons(bool kept);
 void setMainHudKept(bool kept);
 
 // Cinematic safety net: latched true while Link's health is low enough that

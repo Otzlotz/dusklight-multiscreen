@@ -201,7 +201,7 @@ bool drawLeftDungeonBox(f32 x1, f32 y0, f32 y1) {
         };
         for (const auto& it : items) {
             drawItemIcon(it.slot, it.itemNo, it.cx - icon * 0.5f, it.cy - icon * 0.5f, icon,
-                it.owned ? 0xFF : 55);
+                it.owned ? 0xFF : MISSING_ALPHA);
         }
     }
 
@@ -248,12 +248,12 @@ void drawLeftProgressBox(f32 y0, f32 y1) {
         const f32 iy = cy - ICON * 0.5f;
         switch (row) {
         case 0:
-            drawItemIcon(ICON_SLOT_POE, dItemNo_POU_SPIRIT_e, ix, iy, ICON, poes > 0 ? 0xFF : 55);
+            drawItemIcon(ICON_SLOT_POE, dItemNo_POU_SPIRIT_e, ix, iy, ICON, poes > 0 ? 0xFF : MISSING_ALPHA);
             snprintf(text, sizeof(text), "%d/60", poes);
             break;
         case 1:
             drawItemIcon(ICON_SLOT_BUGPROG, dItemNo_M_BEETLE_e, ix, iy, ICON,
-                bugs > 0 ? 0xFF : 55);
+                bugs > 0 ? 0xFF : MISSING_ALPHA);
             snprintf(text, sizeof(text), "%d/24", bugs);
             break;
         default:

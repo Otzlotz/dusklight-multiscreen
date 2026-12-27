@@ -578,9 +578,12 @@ static bool touchveil_unused(ModContext*, void*) {
 }
 
 ModResult add_panel_controls(UiElementHandle panel) {
+    if (const ModResult s = svc_ui->pane_add_section(mod_ctx, panel, "Touchveil"); s != MOD_OK) {
+        return s;
+    }
     UiControlDesc size = UI_CONTROL_DESC_INIT;
     size.kind = UI_CONTROL_DROPDOWN;
-    size.label = "Touchveil picture size";
+    size.label = "Picture size";
     size.help_rml = "With Touchveil as the second screen: the size of the dashboard's picture. "
                     "Automatic takes the touchscreen's (needs a current Touchveil, otherwise "
                     "1280 x 720). A size of another shape leaves black bars.";
@@ -598,7 +601,7 @@ ModResult add_panel_controls(UiElementHandle panel) {
     }
     UiControlDesc ask = UI_CONTROL_DESC_INIT;
     ask.kind = UI_CONTROL_TOGGLE;
-    ask.label = "Ask Touchveil to show it";
+    ask.label = "Ask to show at game start";
     ask.help_rml = "When the game starts, Touchveil asks whether to show the dashboard. Off: "
                    "it only appears under Touch apps (or right away with Always show).";
     ask.binding = UI_BINDING_CONFIG_VAR;
@@ -610,7 +613,7 @@ ModResult add_panel_controls(UiElementHandle panel) {
     }
     UiControlDesc rate = UI_CONTROL_DESC_INIT;
     rate.kind = UI_CONTROL_DROPDOWN;
-    rate.label = "Touchveil frame rate";
+    rate.label = "Frame rate";
     rate.help_rml = "How often the dashboard's picture goes to Touchveil. Each picture is read "
                     "back from the GPU, so a lower rate costs less.";
     rate.binding = UI_BINDING_CONFIG_VAR;

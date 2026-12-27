@@ -261,7 +261,6 @@ void loadCollectIcons() {
         dRes_INDEX_CLCTRES_BTI_TT_LINE2_e,
         dRes_INDEX_CLCTRES_BTI_TT_YAKUSHIMA_e,
         dRes_INDEX_CLCTRES_BTI_TT_SPOT_SQUARE3_e,
-        dRes_INDEX_CLCTRES_BTI_TT_KAZARI_2ND_OKAN_64_e,
     };
     for (int i = 0; i < DECO_COUNT; i++) {
         const u32 size = JKRReadIdxResource(s_decoBuf[i], sizeof(s_decoBuf[0]), l_deco[i], arc);

@@ -294,7 +294,7 @@ static bool window_unused(ModContext*, void*) {
 ModResult add_panel_controls(UiElementHandle panel) {
     UiControlDesc show = UI_CONTROL_DESC_INIT;
     show.kind = UI_CONTROL_TOGGLE;
-    show.label = "Second screen window";
+    show.label = "Open window";
     show.help_rml = "Opens the companion in its own window. Drag it onto your second monitor; "
                     "its position and size are remembered.";
     show.binding = UI_BINDING_CONFIG_VAR;

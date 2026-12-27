@@ -44,10 +44,10 @@ panel.
 - A window titled *Dusklight - Second Screen* opens. Drag it onto your second monitor and size it;
   position and size are remembered. *Borderless window* in the Mods panel removes the title bar.
 - Closing the window turns the second screen off and puts the HUD back on the main screen; turn it
-  back on with *Second screen window* in the Mods panel.
+  back on with *Open window* in the Mods panel.
 - The dashboard lays itself out from the window's aspect ratio.
 - Mouse: click = tap, drag = pan or scroll, wheel = zoom the map or scroll the list under the
-  pointer. The map also has - / + buttons beside Reset. On a touch screen, two fingers pinch-zoom
+  pointer. The strip on the map's right edge has + and - with Reset (the target) between them. On a touch screen, two fingers pinch-zoom
   the map.
 - **The map fills its window.** The second screen renders its own map in the shape and resolution of
   the map window instead of enlarging the game's square minimap, in the field and in dungeons. It
@@ -141,20 +141,20 @@ to show it (*Show*, *Always show*, *Not now*). Touchveil's panel gesture lays it
 over the dashboard, which keeps running; *Leave app* there leaves it, and the HUD goes back to
 the main window until the dashboard is shown again.
 
-- **Second screen output** (Mods panel): *Auto* (default on Linux) offers the dashboard to
+- **Show second screen on** (Mods panel): *Auto* (default on Linux) offers the dashboard to
   Touchveil while it runs and looks again every few seconds, so starting or quitting Touchveil
   while the game runs is noticed. *Touchveil* always offers it, *Window* never does. Either way
   the window stays until Touchveil actually shows the dashboard (*Show* in its box, or picked
   under *Touch apps*), so *Not now* does not leave the dashboard nowhere; after that Touchveil is
   the second screen until it goes away.
-- **Touchveil picture size**: *Automatic* (default) takes the touchscreen's size, at most 2560
+- **Picture size**: *Automatic* (default) takes the touchscreen's size, at most 2560
   pixels on the longer side, and follows it when it changes while the dashboard is not shown. That
   needs a Touchveil and a `libtouchveil.so` with `tv_screen_size` (version 5); with older ones it
   is 1280 x 720. Otherwise pick the shape of the touchscreen (16:9, 16:10, 32:9 for a Xeneon Edge,
   ...); Touchveil fits the picture into the screen keeping its shape, so another one leaves black
   bars. *Custom* takes `touchveil_width` / `touchveil_height` from the config file. **UI size**
   applies here too.
-- **Ask Touchveil to show it**, **Touchveil frame rate** (30 by default; 15 or 60).
+- **Ask to show at game start**, **Frame rate** (30 by default; 15 or 60).
 - Needs PipeWire and `libtouchveil.so`, Touchveil's SDK (`cargo build -p touchveil-sdk
   --profile sdk`, `target/sdk/`; with `--release` an internal error would end the game in touchveil-ai). The mod never links it: it loads it when Touchveil is wanted, from
   `$DUSKLIGHT_TOUCHVEIL_LIBRARY`, then from the mod's own package, then from the system. Build
@@ -177,19 +177,33 @@ How it works (`src/screen.cpp`, `src/touchveil/`):
 
 ## Settings (Mods panel)
 
-- **Layout** — *Wii U style* (whole HUD on the bottom screen) or *3DS style* (hearts and A/B are
-  left to the main window, the bottom screen becomes a control surface).
-- **HUD on main window** — *Hide all* (the whole HUD on the second screen, Wii U style; with 3DS
-  style, which has no hearts, the same as the next one), *Hearts
-  and buttons only* (hearts and A/B stay on the main window and nothing else of the HUD does; the
-  default) or *Show all* (the game's own HUD untouched as without this mod, for HUD mods such
-  as Twilight HD; the second screen still shows everything).
-- **FPS counter on second screen** (besides Dusklight's own), **Walkthrough guide**.
-- **Second screen output** (Linux: *Auto*, *Touchveil*, *Window*; see Touchveil above).
-- **Second screen window**, **Borderless window** (greyed out while Touchveil shows the
-  dashboard), **UI size**.
-- **Touchveil picture size**, **Ask Touchveil to show it**, **Touchveil frame rate** (Linux;
-  greyed out while Touchveil is not in use).
+**HUD**
+
+- **Second screen layout**: *Wii U style* (the whole HUD on the second screen) or *3DS style*
+  (hearts and A/B are left to the main window, the second screen becomes a control surface).
+- **HUD on main window**: *Hide all* (with 3DS style, which has no hearts, the same as the next
+  one), *Hearts and A/B* (nothing else of the HUD; the default), *Hearts, A/B and X/Y* (the X/Y item
+  buttons stay beside them, with ammo count and oil gauge, in the game's own arrangement) or
+  *Show all* (the game's own HUD untouched as without this mod, for HUD mods such as Twilight
+  HD). The second screen shows everything its layout has either way.
+
+**Map and guide**
+
+- **Randomizer checks on map**, **Item Tracker port**, **Walkthrough guide**.
+
+**Display**
+
+- **Show second screen on** (Linux: *Auto*, *Touchveil*, *Window*; see Touchveil above).
+- **Open window**, **Borderless window** (greyed out while Touchveil shows the dashboard),
+  **UI size**.
+
+**Touchveil** (Linux; greyed out while Touchveil is not in use)
+
+- **Picture size**, **Ask to show at game start**, **Frame rate**.
+
+**Diagnostics**
+
+- **FPS counter on second screen** (besides Dusklight's own).
 
 ## Randomizer checks on the map
 

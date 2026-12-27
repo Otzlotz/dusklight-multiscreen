@@ -654,10 +654,8 @@ void handleTouch(f32 w, f32 h) {
     s_checkTapArmed = false;
     // Cutscene: the tap is consumed (not queued for later) and ignored —
     // nothing on the companion is operable during an event. Gated on the
-    // LIVE event state, not the dim level: the dim takes ~10 frames to
-    // decay after an event ends, and a tap in that window (tapping
-    // Transform right after a Midna dialogue is the classic case) must
-    // work, not die against a fading overlay.
+    // LIVE event state, so a tap right after an event ends (Transform after a
+    // Midna dialogue is the classic case) works.
     if (dComIfGp_event_runCheck()) {
         return;
     }

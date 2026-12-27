@@ -104,7 +104,7 @@ constexpr int RAWICON_YADUTU1 = 0x4A;  // quiver small/big/giant: +0/+1/+2
 
 // Pause-menu decoration art (clctres, always mounted): intensity textures
 // the game tints via TEV — draw them through drawTimgTinted.
-constexpr int DECO_COUNT = 6;
+constexpr int DECO_COUNT = 5;
 constexpr int DECO_BLOCKS = 0;     // TT_BLOCK128: stone-block menu backdrop
 constexpr int DECO_TAB_PLATE = 1;  // the Save/Options button plate
 constexpr int DECO_LINE = 2;       // TT_LINE2: soft separator line
@@ -113,7 +113,6 @@ constexpr int DECO_YAKUSHIMA = 3;  // TT_YAKUSHIMA: the Link-box mottled backgro
 // (zelda_collect_soubi_screen.blo): the item/gear cell plate and the corner
 // flourish the window border reproduces.
 constexpr int DECO_SLOT_PLATE = 4;  // TT_SPOT_SQUARE3: item/gear cell plate
-constexpr int DECO_KAZARI = 5;      // TT_KAZARI_2ND_OKAN_64: corner flourish
 
 // ---------------------------------------------------------------------------
 // Palette, matched to the pause menu's smoky stone-and-parchment look:
@@ -131,9 +130,16 @@ constexpr GXColor COL_FRAME = {108, 102, 90, 255};
 // insets so the two side borders read as one continuous line.
 constexpr GXColor COL_SIDE_RULE = {74, 68, 58, 235};
 constexpr u32 TEXT_MAIN = 0xF0E8D0FF;   // parchment
-constexpr u32 TEXT_DIM = 0xA69C82FF;
+constexpr u32 TEXT_DIM = 0xC4BA9EFF;   // secondary text; still readable on the dark plates
+constexpr u32 TEXT_DISABLED = 0x8A826CFF;  // a button that does nothing right now
 constexpr u32 TEXT_ACCENT = 0xE9CE8EFF;  // gold
 constexpr u32 TEXT_TAB_ACTIVE = 0x2E2415FF;
+// Icons of things not collected yet: clearly dimmed, but recognisable.
+constexpr u8 MISSING_ALPHA = 100;
+// Label colour of the context tab and its contents. Functional's plate turns to light parchment
+// when the action is available; Cinematic's plates stay dark (light means "selected tab" there),
+// so the label carries it.
+u32 contextTextColor(bool available);
 
 // ---------------------------------------------------------------------------
 // Companion-internal API (the cross-module hooks live in dusk/multiscreen.h).
@@ -594,7 +600,7 @@ extern f32 s_scrollGuide;
 const char* tabName(int page);
 f32 drawOilGauge(f32 rightX, f32 cy);
 void drawHeartsRow(f32 x0, f32 x1);
-void drawDungeonIcons(f32 x, f32 y);
+void drawDungeonIcons(f32 cx, f32 y);
 void drawEquipTargets();
 u8 resolveBItem(bool menuOpen);
 void drawButtonAmmoChip(int ammo, f32 x, f32 y);
@@ -603,7 +609,6 @@ void mapPromptWords(int winStatus, const char** o_a, const char** o_b);
 void drawMidnaButton(dMeter2Draw_c* md, f32 zx, f32 zy, f32 k = 1.0f);
 void drawItemCluster(f32 x1, f32 y0);
 f32 tabRaise(int i_page, bool i_active);
-void drawBottomFlourish(f32 x0, f32 y1);
 void drawTabs(f32 x0, f32 x1, f32 h);
 void drawBackdrop(f32 w, f32 h);
 void drawTopBar(dMeter2Draw_c* md, f32 w, f32 x1);

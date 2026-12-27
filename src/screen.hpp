@@ -7,7 +7,7 @@
 // reports the dashboard's size and whether the dashboard is shown
 // (dusk::dualscreen::setSurfaceSize / setDisplayAvailable).
 //
-// The choice ("Second screen output" on the Mods panel, config var screen_output):
+// The choice ("Show second screen on" on the Mods panel, config var screen_output):
 //   Window     the window, as before Touchveil existed
 //   Touchveil  a Touchveil touch app; the window until Touchveil first shows the dashboard, and
 //              if libtouchveil cannot be loaded
