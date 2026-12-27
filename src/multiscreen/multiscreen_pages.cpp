@@ -248,8 +248,6 @@ void strokeArrow(f32 cx, f32 cy, f32 size, f32 angleDeg, f32 thickness, GXColor 
     }
 }
 
-// Reset-view button, bottom right inside the map window. Shared by both map
-// modes, which also share the tap rect it publishes.
 // Controls on the map grow with the Cinematic band (s_bandK, wide windows); Functional keeps 1.
 // Set by the field map for the Wii U layout, which draws the World / Area switch in its left
 // column (drawCinematicLeftColumn) instead of over the map.
@@ -259,8 +257,8 @@ f32 mapUiK() {
     return dusk::dualscreen::mainHudRestored() ? 1.0f : s_bandK;
 }
 
-// The zoom strip down the map window's right edge: + above, - below, each half the window's
-// height. Everything else on the right (Reset, World/Area, Warp) sits left of it.
+// The control strip down the map window's right edge: zoom in on top, zoom out at the bottom,
+// reset view between them. Everything else on the right (World/Area, Warp) sits left of it.
 f32 mapStripW() {
     return 34.0f * mapUiK();
 }
@@ -268,47 +266,51 @@ f32 mapStripW() {
 void drawMapResetButton(f32 x0, f32 y0, f32 x1, f32 y1, bool viewMoved) {
     (void)x0;
     const f32 k = mapUiK();
-    const f32 sx0 = x1 - mapStripW();  // strip's left edge
-    drawTabPlate(sx0 - 70.0f * k, y1 - 30.0f * k, 66.0f * k, 26.0f * k, viewMoved);
-    drawTextFittedCentered(sx0 - 37.0f * k, y1 - 12.0f * k, 13.0f * k, 8.0f, 60.0f * k,
-        viewMoved ? TEXT_TAB_ACTIVE : TEXT_DIM, txt(STR_RESET));
-    s_mapResetRect[0] = sx0 - 70.0f * k;
-    s_mapResetRect[1] = y1 - 30.0f * k;
-    s_mapResetRect[2] = sx0 - 4.0f * k;
-    s_mapResetRect[3] = y1 - 4.0f * k;
-
-    // Zoom in (top half) / out (bottom half). The glyphs are geometry, not font characters:
-    // crisp at any UI size, and no dependence on which characters the game's font has.
+    // All glyphs are geometry, not font characters: crisp at any UI size, no dependence on which
+    // characters the game's font has, and nothing to translate.
     const f32 gap = 2.0f;
-    const f32 bx0 = sx0 + 4.0f * k;
+    const f32 bx0 = x1 - mapStripW() + 4.0f * k;
     const f32 bx1 = x1 - 4.0f * k;
-    const f32 midY = (y0 + y1) * 0.5f;
+    const f32 cx = (bx0 + bx1) * 0.5f;
+    const f32 resetH = (y1 - y0) * 0.2f;
+    const f32 inY1 = (y0 + y1 - resetH) * 0.5f;
+    const f32 outY0 = inY1 + resetH;
     const f32 barLen = 14.0f * k;
     const f32 barThick = 3.0f * k;
-    constexpr GXColor kGlyph = {0xA6, 0x9C, 0x82, 0xFF};  // TEXT_DIM, as the Reset label
-    const f32 cx = (bx0 + bx1) * 0.5f;
-    const f32 inCy = (y0 + midY) * 0.5f;
-    const f32 outCy = (midY + y1) * 0.5f;
-    drawTabPlate(bx0, y0 + gap, bx1 - bx0, midY - y0 - gap * 1.5f, false);
-    drawTabPlate(bx0, midY + gap * 0.5f, bx1 - bx0, y1 - midY - gap * 1.5f, false);
-    fillRect(cx - barLen * 0.5f, inCy - barThick * 0.5f, cx + barLen * 0.5f,
-        inCy + barThick * 0.5f, kGlyph);
-    fillRect(cx - barThick * 0.5f, inCy - barLen * 0.5f, cx + barThick * 0.5f,
-        inCy + barLen * 0.5f, kGlyph);
-    fillRect(cx - barLen * 0.5f, outCy - barThick * 0.5f, cx + barLen * 0.5f,
-        outCy + barThick * 0.5f, kGlyph);
-    s_mapZoomInRect[0] = bx0;
-    s_mapZoomInRect[1] = y0 + gap;
-    s_mapZoomInRect[2] = bx1;
-    s_mapZoomInRect[3] = midY - gap * 0.5f;
-    s_mapZoomOutRect[0] = bx0;
-    s_mapZoomOutRect[1] = midY + gap * 0.5f;
-    s_mapZoomOutRect[2] = bx1;
-    s_mapZoomOutRect[3] = y1 - gap;
+    constexpr GXColor kGlyph = {0xF0, 0xE8, 0xD0, 0xFF};     // TEXT_MAIN: available
+    constexpr GXColor kGlyphOff = {0x8A, 0x82, 0x6C, 0xFF};  // TEXT_DISABLED: nothing to reset
+    const auto segment = [&](f32 (&rect)[4], f32 sy0, f32 sy1) {
+        drawTabPlate(bx0, sy0 + gap, bx1 - bx0, sy1 - sy0 - gap * 2.0f, false);
+        rect[0] = bx0;
+        rect[1] = sy0 + gap;
+        rect[2] = bx1;
+        rect[3] = sy1 - gap;
+        return (sy0 + sy1) * 0.5f;
+    };
+    const auto bar = [&](f32 cy, f32 halfW, f32 halfH) {
+        fillRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH, kGlyph);
+    };
+    const f32 inCy = segment(s_mapZoomInRect, y0, inY1);
+    bar(inCy, barLen * 0.5f, barThick * 0.5f);
+    bar(inCy, barThick * 0.5f, barLen * 0.5f);
+    const f32 outCy = segment(s_mapZoomOutRect, outY0, y1);
+    bar(outCy, barLen * 0.5f, barThick * 0.5f);
+    // A target, as map apps mark "back to me".
+    const f32 resetCy = segment(s_mapResetRect, inY1, outY0);
+    const GXColor resetCol = viewMoved ? kGlyph : kGlyphOff;
+    const f32 ringR = 7.0f * k;
+    const f32 dot = 2.0f * k;
+    const f32 tick = 3.0f * k;
+    const f32 t = 1.0f * k;
+    drawRing(cx, resetCy, ringR, 2.0f * k, resetCol);
+    fillRect(cx - dot, resetCy - dot, cx + dot, resetCy + dot, resetCol);
+    fillRect(cx - t, resetCy - ringR - tick, cx + t, resetCy - ringR, resetCol);
+    fillRect(cx - t, resetCy + ringR, cx + t, resetCy + ringR + tick, resetCol);
+    fillRect(cx - ringR - tick, resetCy - t, cx - ringR, resetCy + t, resetCol);
+    fillRect(cx + ringR, resetCy - t, cx + ringR + tick, resetCy + t, resetCol);
 }
 
-// Ooccoo quick-use, bottom LEFT inside the map window, mirroring the Reset
-// button opposite it. Drawn on both map kinds because both forms live in the
+// Ooccoo quick-use, bottom LEFT inside the map window. Drawn on both map kinds because both forms live in the
 // same slot: Sr. warps out of a dungeon, Jr. warps back in from the field.
 //
 // One tap. No confirm step here on purpose: both actors open with a two-choice
@@ -321,9 +323,7 @@ void drawOoccooButton(f32 x0, f32 y1) {
         s_ooccooBtnRect[2] = s_ooccooBtnRect[0];  // hidden
         return;
     }
-    // Wider than the Reset plate opposite it: "Ooccoo Jr." has to fit without
-    // being ellipsized down to "Ooccoo J...". They sit at opposite ends of the
-    // same row, so the width difference does not read as misalignment.
+    // Wide enough for "Ooccoo Jr." without ellipsis.
     const f32 k = mapUiK();
     const f32 W = 84.0f * k;
     drawTabPlate(x0 + 4.0f * k, y1 - 30.0f * k, W, 26.0f * k, false);
@@ -766,12 +766,15 @@ void drawInventoryCaption(f32 x0, f32 x1, f32 y1) {
     } else if (s_selSlot >= 0) {
         nameItem = dComIfGs_getItem(s_selSlot, false);
     }
-    // All caption variants share one 13px baseline, sitting low in the
-    // window's bottom margin so they read clear of the grid.
-    const f32 base = y1 - 5.0f;
+    // All variants share one baseline, centred under the grid they talk about and shrunk to the
+    // window where a translation runs long.
+    const f32 base = y1 - 6.0f;
+    const auto caption = [&](u32 color, const char* text) {
+        drawTextFittedCentered((x0 + x1) * 0.5f, base, 15.0f, 9.0f, x1 - x0 - 24.0f, color, text);
+    };
     if (s_equipMsgFrames > 0) {
         constexpr u32 TEXT_WARN = 0xF0A050FF;
-        drawText(x0 + 18.0f, base, 13.0f, TEXT_WARN, "%s", s_equipMsg);
+        caption(TEXT_WARN, s_equipMsg);
     } else if (nameItem != dItemNo_NONE_e) {
         static u8 s_nameItemNo = dItemNo_NONE_e;
         static char s_nameBuf[96];
@@ -781,13 +784,10 @@ void drawInventoryCaption(f32 x0, f32 x1, f32 y1) {
             dMeter2Info_getString(0x165 + nameItem, s_nameBuf, NULL);
         }
         if (s_nameBuf[0] != 0) {
-            drawText(x0 + 18.0f, base, 13.0f, TEXT_MAIN, "%s", s_nameBuf);
+            caption(TEXT_MAIN, s_nameBuf);
         }
     } else {
-        // maxW keeps the German caption inside the window rather than
-        // running under the slot boxes on the right.
-        drawTextEllipsized(x0 + 18.0f, base, 13.0f, (x1 - 24.0f) - (x0 + 18.0f), TEXT_DIM,
-            txt(STR_DRAG_EQUIP));
+        caption(TEXT_DIM, txt(STR_DRAG_EQUIP));
     }
 }
 
@@ -809,6 +809,20 @@ void drawWarpTab(f32 x0, f32 y0, f32 x1, f32 y1, bool active) {
     const f32 th = y1 - y0;
     const bool portalsShown = isFieldMapScreen() && warpPortalsShown();
     const u8 iconA = active && !portalsShown ? 0xFF : 130;
+    const char* const label = txt(STR_WARP);
+    if (!dusk::dualscreen::mainHudRestored()) {
+        // The Wii U slot is tall: icon above label, both growing with the band. Its plate is
+        // dark, so the portal is a lighter blue than below.
+        const f32 k = mapUiK();
+        const f32 icon = 34.0f * k;
+        const f32 cx = (x0 + x1) * 0.5f;
+        const f32 top = (y0 + y1 - icon - 18.0f * k) * 0.5f;
+        drawTimgTinted(warpIconTimg(), cx - icon * 0.5f, top, icon, icon, iconA, 0x0000FF00u,
+            0x6E9CF0FFu);
+        drawTextFittedCentered(cx, top + icon + 15.0f * k, 13.0f * k, 8.0f, tw - 8.0f,
+            contextTextColor(active), label);
+        return;
+    }
     // Icon left, label right, the group centred on one baseline.
     constexpr f32 ICON = 28.0f;
     constexpr f32 TS = 15.0f;
@@ -816,7 +830,6 @@ void drawWarpTab(f32 x0, f32 y0, f32 x1, f32 y1, bool active) {
     // The plate is a fixed width, so a longer localized word (ES) has to
     // shrink rather than overflow the group. Not the archive's 0x529: that is
     // a verb phrase in several languages ("Mostrar portales"), far too long.
-    const char* const label = txt(STR_WARP);
     const f32 labelMax = tw - ICON - GAP - 16.0f;
     const f32 labelTS = fittedTextSize(TS, 8.0f, labelMax, label);
     const f32 groupW = ICON + GAP + measureText(labelTS, label);
@@ -825,7 +838,7 @@ void drawWarpTab(f32 x0, f32 y0, f32 x1, f32 y1, bool active) {
     // IA4 glyph: untinted it is just its intensity channel (white on the light plate). The
     // game's message system draws this exact texture as a dark blue portal — same tint here.
     drawTimgTinted(warpIconTimg(), gx, cy - ICON * 0.5f, ICON, ICON, iconA, 0x0000FF00u,
-        0x1E3278FFu);
+        active ? 0x1E3278FFu : 0x6E9CF0FFu);  // dark plate when not available
     drawText(gx + ICON + GAP, cy + 5.0f, labelTS, active ? TEXT_TAB_ACTIVE : TEXT_DIM, "%s",
         label);
 }
@@ -839,8 +852,9 @@ void drawFloorTab(f32 x0, f32 y0, f32 x1, f32 y1, bool active) {
         ? dMapInfo_c::getNowStayFloorNo() : DMAP_FLOOR_FOLLOW;
     const f32 tw = x1 - x0;
     const f32 th = y1 - y0;
-    drawTextCentered(x0 + tw * 0.5f, y0 + th * 0.5f + 6.0f, 15.0f,
-        active ? TEXT_TAB_ACTIVE : TEXT_DIM, dmapFloorName(s_dmapViewFloor));
+    const f32 k = mapUiK();
+    drawTextCentered(x0 + tw * 0.5f, y0 + th * 0.5f + 6.0f * k, 15.0f * k,
+        contextTextColor(active), dmapFloorName(s_dmapViewFloor));
     drawFloorPlateMarks(x0, y0, tw, th, s_dmapViewFloor, playerFloor, 26.0f);
 }
 
@@ -1267,14 +1281,15 @@ void drawMapNamePlate(f32 x0, f32 y0) {
     if (name[0] == '\0') {
         return;
     }
-    const f32 ts = 12.0f;
+    const f32 k = mapUiK();
+    const f32 ts = 12.0f * k;
     const f32 tw = measureText(ts, name);
-    const f32 ph = 22.0f;
-    const f32 pad = 9.0f;
+    const f32 ph = 22.0f * k;
+    const f32 pad = 9.0f * k;
     const f32 pw = pad * 2.0f + tw;
     constexpr GXColor plate = {20, 18, 15, 150};
     fillChamferRect(x0, y0, x0 + pw, y0 + ph, 7.0f, plate, 4 | 8);
-    drawText(x0 + pad, y0 + ph * 0.5f + 4.5f, ts, TEXT_MAIN, "%s", name);
+    drawText(x0 + pad, y0 + ph * 0.5f + 4.5f * k, ts, TEXT_MAIN, "%s", name);
 }
 
 // Wii U (Cinematic) has no left column like Functional's, so its three buttons form one: World /
@@ -1292,9 +1307,9 @@ void drawCinematicLeftColumn(f32 y0, f32 y1) {
         const f32 w = ws[2] - ws[0];
         const f32 h = ws[3] - ws[1];
         const f32 k = mapUiK();
-        drawTabPlate(ws[0], ws[1], w, h, s_mapWorldView);
+        drawTabPlate(ws[0], ws[1], w, h, false);
         drawTextFittedCentered((ws[0] + ws[2]) * 0.5f, (ws[1] + ws[3]) * 0.5f + 5.0f * k,
-            13.0f * k, 8.0f, w - 8.0f, s_mapWorldView ? TEXT_TAB_ACTIVE : TEXT_DIM,
+            13.0f * k, 8.0f, w - 8.0f, contextTextColor(true),
             txt(s_mapWorldView ? STR_MAP_AREA : STR_MAP_WORLD));
         s_mapWorldToggleRect[0] = ws[0];
         s_mapWorldToggleRect[1] = ws[1];
@@ -1335,8 +1350,7 @@ void drawCinematicLeftColumn(f32 y0, f32 y1) {
 namespace {
 
 // Feedback line for the MAP page ("Can't warp from here"), set by the context
-// tab. Bottom-left, clear of the Reset button opposite; the ITEMS caption's
-// metrics.
+// tab. Bottom-left.
 void drawMapCaption(f32 x0, f32 y1) {
     if (s_equipMsgFrames > 0) {
         constexpr u32 TEXT_WARN = 0xF0A050FF;
@@ -1853,9 +1867,9 @@ void drawWorldToggle(f32 x1, f32 y0) {
     const f32 H = 24.0f;
     const f32 bx = x1 - mapStripW() - 4.0f - W;
     const f32 by = y0 + 4.0f;
-    drawTabPlate(bx, by, W, H, s_mapWorldView);
+    drawTabPlate(bx, by, W, H, false);
     drawTextFittedCentered(bx + W * 0.5f, by + 17.0f, 12.0f, 8.0f, W - 6.0f,
-        s_mapWorldView ? TEXT_TAB_ACTIVE : TEXT_DIM,
+        TEXT_MAIN,
         txt(s_mapWorldView ? STR_MAP_AREA : STR_MAP_WORLD));
     s_mapWorldToggleRect[0] = bx;
     s_mapWorldToggleRect[1] = by;

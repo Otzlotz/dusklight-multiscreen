@@ -267,6 +267,16 @@ void setMainHudHeartsOnly(bool heartsOnly) {
     s_mainHudHeartsOnly = heartsOnly;
 }
 
+std::atomic<bool> s_mainHudItemButtons{false};
+
+bool mainHudItemButtons() {
+    return s_mainHudItemButtons.load();
+}
+
+void setMainHudItemButtons(bool kept) {
+    s_mainHudItemButtons = kept;
+}
+
 bool mainHudKept() {
     return s_mainHudKept.load();
 }

@@ -25,12 +25,6 @@ namespace {
 // NOLINTBEGIN(bugprone-suspicious-missing-comma)
 // [id][language], indexed by OS_LANGUAGE_* (0=EN 1=DE 2=FR 3=ES 4=IT).
 const char* const l_strings[][5] = {
-    // STR_RESET
-    {"Reset",
-     "Zur\xFC" "cksetzen",
-     "R\xE9initialiser",
-     "Reiniciar",
-     "Reimposta"},
     // STR_OOCCOO / STR_OOCCOO_JR - she is named in every language the game
     // ships, so the button carries her name rather than a verb. The game
     // leaves "Jr." untranslated.

@@ -12,7 +12,6 @@
 namespace dusk::companion {
 
 enum StringId {
-    STR_RESET,
     STR_OOCCOO,
     STR_OOCCOO_JR,
     STR_SPECIES,

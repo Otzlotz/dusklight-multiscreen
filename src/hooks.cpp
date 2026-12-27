@@ -85,6 +85,17 @@ bool main_hud_active() {
     return !main_hud_moved() || main_hud_restored();
 }
 
+// X/Y stay beside A/B on the main screen ("Hearts, A/B and X/Y").
+bool main_item_buttons_kept() {
+    return main_hud_restored() && dusk::dualscreen::mainHudItemButtons();
+}
+
+// A/B move up into the corner X/Y left free; with X/Y still there the cluster keeps the game's
+// own arrangement.
+bool main_cluster_shifted() {
+    return main_hud_restored() && !main_item_buttons_kept();
+}
+
 using namespace dusk;
 
 // Set while dMeter2Draw_c::draw (the MAIN screen's HUD draw) is running, so the finer-grained
@@ -98,7 +109,7 @@ bool s_kanteraScreenHidden = false;
 //                contextual bottom prompts stay on the main view.
 //   Functional - hearts, vessel, the A/B/Z cluster and the d-pad move back to the main
 //                screen; only the rupee/key readouts and the X/Y item buttons stay on the
-//                companion.
+//                companion ("Hearts, A/B and X/Y" keeps X/Y on the main screen too).
 // The host's draw() re-shows mpButtonParent every frame (touch-controls logic) right after this
 // pre-hook; on_pane_show_pre blocks that one call while the cluster belongs to the companion.
 void syncPaneVisibility(dMeter2Draw_c* md, bool dualScreenHud, bool mainHudRestored,
@@ -111,11 +122,26 @@ void syncPaneVisibility(dMeter2Draw_c* md, bool dualScreenHud, bool mainHudResto
         return;
     }
 
-    CPaneMgr* companionPanes[] = {md->mpMagicParent, md->mpRupeeKeyParent, md->mpButtonXY[0],
-        md->mpButtonXY[1], md->mpItemXY[0], md->mpItemXY[1], md->mpButtonCrossParent};
+    CPaneMgr* companionPanes[] = {
+        md->mpMagicParent, md->mpRupeeKeyParent, md->mpButtonCrossParent};
     for (CPaneMgr* pane : companionPanes) {
         if (pane != NULL) {
             if (state == STATE_MAIN) {
+                pane->show();
+            } else {
+                pane->hide();
+            }
+        }
+    }
+
+    // Showing these every frame is safe: for an empty slot or wolf form the game hides their
+    // parents (item_x_n / item_y_n), not these panes.
+    const bool itemButtons = state == STATE_MAIN || main_item_buttons_kept();
+    CPaneMgr* itemButtonPanes[] = {
+        md->mpButtonXY[0], md->mpButtonXY[1], md->mpItemXY[0], md->mpItemXY[1]};
+    for (CPaneMgr* pane : itemButtonPanes) {
+        if (pane != NULL) {
+            if (itemButtons) {
                 pane->show();
             } else {
                 pane->hide();
@@ -128,7 +154,7 @@ void syncPaneVisibility(dMeter2Draw_c* md, bool dualScreenHud, bool mainHudResto
     CPaneMgr* cinematicOnlyPanes[] = {md->mpLifeParent, md->mpLightDropParent, md->mpButtonParent};
     for (CPaneMgr* pane : cinematicOnlyPanes) {
         if (pane != NULL) {
-            // "Hearts and buttons only" keeps the vessel of light off the main window too.
+            // "Hearts and A/B" keeps the vessel of light off the main window too.
             const bool trimmed = pane == md->mpLightDropParent && dusk::dualscreen::mainHudHeartsOnly();
             const bool show = !trimmed &&
                 (state != STATE_CINEMATIC || (pane == md->mpLifeParent && lowLifeHearts));
@@ -159,7 +185,7 @@ void syncPaneVisibility(dMeter2Draw_c* md, bool dualScreenHud, bool mainHudResto
     // Functional-only: the X/Y action words ("Sense"/"Dig"). Cinematic hides the buttons
     // themselves; Functional keeps the cluster visible for A/B/Z, so these must be hidden by
     // hand. Never shown here on the way out (drawButtonXY re-asserts them on a status change).
-    if (state == STATE_FUNCTIONAL) {
+    if (state == STATE_FUNCTIONAL && !itemButtons) {
         CPaneMgr* functionalOnlyPanes[] = {md->mpTextXY[0], md->mpTextXY[1]};
         for (CPaneMgr* pane : functionalOnlyPanes) {
             if (pane != NULL) {
@@ -178,8 +204,8 @@ bool idleCluster(dMeter2Draw_c* md) {
 
 // Functional: carry the uzu swirl ornament and the Vessel of Light up-right with the relocated
 // A/B pair (fork draw() prologue). Idempotent re-apply / restore.
-void carryOrnaments(dMeter2Draw_c* md, bool mainHudRestored) {
-    const bool carry = mainHudRestored && idleCluster(md);
+void carryOrnaments(dMeter2Draw_c* md, bool clusterShifted) {
+    const bool carry = clusterShifted && idleCluster(md);
     if (md->mpUzu != NULL && md->mpUzu->getPanePtr() != NULL) {
         static f32 sUzuSetX = -99999.0f;
         static f32 sUzuSetY = 0.0f;
@@ -227,7 +253,7 @@ HookAction on_meter_draw_pre(ModContext*, void* args, void*, void*) {
     const bool dualScreenHud = main_hud_moved();
     const bool mainHudRestored = main_hud_restored();
     syncPaneVisibility(md, dualScreenHud, mainHudRestored, dualscreen::lowLifePopIn());
-    carryOrnaments(md, mainHudRestored);
+    carryOrnaments(md, main_cluster_shifted());
     s_inMainDraw = true;
     s_mainDrawMd = md;
     if (!dualScreenHud) {
@@ -271,17 +297,20 @@ HookAction on_pane_show_pre(ModContext*, void* args, void*, void*) {
     return HOOK_CONTINUE;
 }
 
-// Lantern oil gauges: companion-only in both modes.
+// Lantern oil gauges: companion-only in both modes, unless X/Y stay on the main screen.
 HookAction on_kantera_icon_draw_pre(ModContext*, void*, void*, void*) {
-    if (s_inMainDraw && main_hud_moved()) {
+    if (s_inMainDraw && main_hud_moved() && !main_item_buttons_kept()) {
         return HOOK_SKIP_ORIGINAL;
     }
     return HOOK_CONTINUE;
 }
 
-// X/Y ammo digits (mpItemNumTex) are drawn explicitly by draw(); companion-only in both modes.
+// X/Y ammo digits (mpItemNumTex) are drawn explicitly by draw(); companion-only in both modes,
+// unless X/Y stay on the main screen.
 HookAction on_picture_draw_pre(ModContext*, void* args, void*, void*) {
-    if (!s_inMainDraw || s_mainDrawMd == nullptr || !main_hud_moved()) {
+    if (!s_inMainDraw || s_mainDrawMd == nullptr || !main_hud_moved() ||
+        main_item_buttons_kept())
+    {
         return HOOK_CONTINUE;
     }
     auto* pic = ::mods::arg<J2DPicture*>(args, 0);
@@ -297,7 +326,7 @@ HookAction on_picture_draw_pre(ModContext*, void* args, void*, void*) {
 
 // Button pulses (A/B/XY/Midna) and the vessel tear glow are direct draws at the panes'
 // main-screen positions. Cinematic moves them all to the companion; the X/Y pulses stay
-// companion-only in both modes since the X/Y buttons never come back.
+// companion-only in both modes unless the X/Y buttons themselves stay on the main screen.
 HookAction on_pikari_pre(ModContext*, void* args, void*, void*) {
     if (!s_inMainDraw) {
         return HOOK_CONTINUE;
@@ -307,7 +336,9 @@ HookAction on_pikari_pre(ModContext*, void* args, void*, void*) {
     if (!main_hud_active()) {
         return HOOK_SKIP_ORIGINAL;
     }
-    if (main_hud_moved() && (pane == md->mpBTextXY[0] || pane == md->mpBTextXY[1])) {
+    if (main_hud_moved() && !main_item_buttons_kept() &&
+        (pane == md->mpBTextXY[0] || pane == md->mpBTextXY[1]))
+    {
         return HOOK_SKIP_ORIGINAL;
     }
     return HOOK_CONTINUE;
@@ -321,13 +352,13 @@ bool a_aiming() {
            (player != NULL && (player->checkHawkWait() || player->checkGrassWhistle()));
 }
 
-// Functional keeps only A and B on the main screen: shift the pair as a group up into the
+// With only A and B on the main screen: shift the pair as a group up into the
 // top-right corner (same delta for both, preserving their vanilla diagonal). Idle-cluster
 // state only. On PC the positions are applied every frame through presentButtonA/B, so the
 // shift goes on the present args: (posX, posY, textPosX, textPosY, scale).
 HookAction on_present_a_pre(ModContext*, void* args, void*, void*) {
     auto* md = ::mods::arg<dMeter2Draw_c*>(args, 0);
-    if (main_hud_restored() && idleCluster(md) && !a_aiming()) {
+    if (main_cluster_shifted() && idleCluster(md) && !a_aiming()) {
         ::mods::arg_ref<f32>(args, 1) += 43.0f;
         ::mods::arg_ref<f32>(args, 2) -= 48.0f;
         ::mods::arg_ref<f32>(args, 3) += 43.0f;
@@ -338,7 +369,7 @@ HookAction on_present_a_pre(ModContext*, void* args, void*, void*) {
 
 HookAction on_present_b_pre(ModContext*, void* args, void*, void*) {
     auto* md = ::mods::arg<dMeter2Draw_c*>(args, 0);
-    if (main_hud_restored() && idleCluster(md)) {
+    if (main_cluster_shifted() && idleCluster(md)) {
         ::mods::arg_ref<f32>(args, 1) += 43.0f;
         ::mods::arg_ref<f32>(args, 2) -= 48.0f;
         ::mods::arg_ref<f32>(args, 3) += 43.0f;
@@ -486,8 +517,11 @@ HookAction on_midna_talk_trigger_pre(ModContext*, void*, void* retval, void*) {
 // vanilla. Guarded on the same outer conditions as the loop it stands in for.
 HookAction on_check_item_change_from_button_pre(ModContext*, void* args, void* retval, void*) {
     auto* link = ::mods::arg<daAlink_c*>(args, 0);
+    // Not swordTrigger(): that also marks B as usable for the HUD, which vanilla leaves undone
+    // (B is dimmed) when there is no sword or it can't be drawn here.
+    const bool swordPressed = (link->mItemTrigger & daAlink_c::BTN_B) != 0;
     if (!link->checkModeFlg(4) || link->checkEquipAnime() || link->checkBoomerangThrowAnime() ||
-        link->checkCopyRodThrowAnime() || link->checkKandelaarSwingAnime() || link->swordTrigger())
+        link->checkCopyRodThrowAnime() || link->checkKandelaarSwingAnime() || swordPressed)
     {
         return HOOK_CONTINUE;
     }

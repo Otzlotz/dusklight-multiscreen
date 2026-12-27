@@ -31,7 +31,7 @@ bool display_available();
 
 // Game thread. Whether the window may be open at all (screen.cpp: the second screen's output is
 // the window, not Touchveil). Inactive closes it and leaves the dashboard size and availability
-// to whoever is active; active opens it again if "Second screen window" is on. Default: active.
+// to whoever is active; active opens it again if "Open window" is on. Default: active.
 void set_active(bool active);
 
 // Pixels one layout unit gets on a picture `pixelHeight` tall with the "UI size" chosen on the

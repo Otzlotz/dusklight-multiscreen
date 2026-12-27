@@ -93,6 +93,14 @@ f32 drawOilGauge(f32 rightX, f32 cy) {
     const f32 meterCX = iconX - 18.0f;
     dKantera_icon_c* meter = ga::cast(md)->getKanteraMeter(slot);
     if (meter != NULL) {
+        // The main window may show this same gauge on its X/Y button, and the game places it only
+        // on logic frames, not on interpolated ones: put it back after drawing it here.
+        CPaneMgr* gauge = meter->mpParent;
+        const f32 savedX = gauge->getTranslateX();
+        const f32 savedY = gauge->getTranslateY();
+        const f32 savedScaleX = gauge->getScaleX();
+        const f32 savedScaleY = gauge->getScaleY();
+        const f32 savedAlpha = gauge->getAlphaRate();
         meter->setScale(1.2f, 1.2f);
         meter->setPos(meterCX, cy);
         meter->setNowGauge(dComIfGs_getMaxOil(), dComIfGs_getOil());
@@ -100,6 +108,9 @@ f32 drawOilGauge(f32 rightX, f32 cy) {
         // leave it invisible for a while.
         meter->setAlphaRate(1.0f);
         meter->drawSelf();
+        gauge->translate(savedX, savedY);
+        gauge->scale(savedScaleX, savedScaleY);
+        gauge->setAlphaRate(savedAlpha);
     }
     drawItemIcon(ICON_SLOT_LANTERN, dItemNo_KANTERA_e, iconX, cy - icon * 0.5f, icon);
     dComIfGp_getCurrentGrafPort()->setup2D();
@@ -161,14 +172,14 @@ void drawHeartsRow(f32 x0, f32 x1) {
 // --- Frame ---------------------------------------------------------------
 
 // Dungeon items (map, compass, boss key) between tabs and battery.
-void drawDungeonIcons(f32 x, f32 y) {
+void drawDungeonIcons(f32 cx, f32 y) {
     // Only meaningful inside dungeons — same visibility rule as the game HUD.
     stage_stag_info_class* stagInfo = dComIfGp_getStage()->getStagInfo();
     if (stagInfo == NULL || dStage_stagInfo_GetSTType(stagInfo) != ST_DUNGEON) {
         return;
     }
-    // Top to bottom: boss key, compass, map. Obtained items get a yellow
-    // silhouette border; missing ones are nearly black ghosts.
+    // Left to right, centred on cx: boss key, compass, map. Obtained items get a yellow
+    // silhouette border; missing ones are dimmed.
     const f32 icon = 33.0f;
     const f32 step = icon + 5.0f;
     const struct {
@@ -181,13 +192,14 @@ void drawDungeonIcons(f32 x, f32 y) {
         {ICON_SLOT_DMAP, dItemNo_MAP_e, dComIfGs_isDungeonItemMap() != 0},
     };
     for (int i = 0; i < 3; i++) {
-        const f32 iy = y + step * (f32)i;
+        const f32 x = cx - step - icon * 0.5f + step * (f32)i;
+        const f32 iy = y;
         if (items[i].owned) {
             drawItemIconSilhouette(items[i].slot, items[i].itemNo, x - 3.0f, iy - 3.0f,
                 icon + 6.0f, 0xF0D060FFu);
             drawItemIcon(items[i].slot, items[i].itemNo, x, iy, icon, 0xFF);
         } else {
-            drawItemIcon(items[i].slot, items[i].itemNo, x, iy, icon, 55);
+            drawItemIcon(items[i].slot, items[i].itemNo, x, iy, icon, MISSING_ALPHA);
         }
     }
 }
@@ -444,22 +456,6 @@ f32 tabRaise(int i_page, bool i_active) {
     return s_raise[i_page];
 }
 
-// The window's bottom-left flourish, drawn by the tab strip so it sits over
-// the strip's bed but under its plates (Functional only — see
-// drawWindowOrnaments).
-void drawBottomFlourish(f32 x0, f32 y1) {
-    const ResTIMG* kaz = decoTimg(DECO_KAZARI);
-    if (kaz == NULL) {
-        return;
-    }
-    constexpr u32 INK = 0x00000000u;
-    constexpr u32 ORN = 0xB6A886FFu;
-    const f32 k = 40.0f;
-    const f32 kh = k * (f32)(u16)kaz->height / (f32)(u16)kaz->width;
-    drawTimgTintedMirror(kaz, x0 + 3.0f, y1 - kh - 3.0f + kh * 0.75f, k, kh, 210, INK, ORN,
-        false, true);
-}
-
 // Draws the main tab strip between x0 and x1, with its bottom edge at h, and
 // publishes each plate's rect for the touch pass. Nothing else may recompute
 // this geometry: the two layouts show different tab counts, and a second copy
@@ -484,10 +480,6 @@ void drawTabs(f32 x0, f32 x1, f32 h) {
         // (drawWindowOrnaments) so the strip continues that line.
         fillRect(x0 + 0.5f, bedY0, x0 + 2.5f, h, COL_SIDE_RULE);
         fillRect(x1 - 2.5f, bedY0, x1 - 0.5f, h, COL_SIDE_RULE);
-        // Over the bed, under the plates below.
-        if (s_contentRect[3] > s_contentRect[1]) {
-            drawBottomFlourish(x0, s_contentRect[3]);
-        }
         // No rule along the bottom: the strip runs off the screen edge so the
         // tabs read as part of it rather than as a closed panel.
     }
@@ -684,9 +676,8 @@ void drawVesselOfLight(dMeter2Draw_c* md, f32 x1, f32 h) {
 // Window chrome from the game's own menu art: DOUBLE LINE2 rule along the top, a
 // SINGLE rule at the bottom (the tab strip sits right under it — a second
 // line there just crowds the context tab), one dark drawn rule down each
-// side (continued by the tab strip's bed so the two read as one line), and
-// the collection screen's small flourish (TT_KAZARI_2ND_OKAN) in the
-// top-left corner plus a vertically-mirrored copy at the bottom-left.
+// side (continued by the tab strip's bed so the two read as one line). No
+// corner flourishes: they sat on top of the map's name and the first gear cell.
 void drawWindowOrnaments(f32 x0, f32 y0, f32 x1, f32 y1) {
     constexpr u32 INK = 0x00000000u;
     constexpr u32 LIT = 0x9A8F79FFu;
@@ -711,18 +702,6 @@ void drawWindowOrnaments(f32 x0, f32 y0, f32 x1, f32 y1) {
     // bottom, leaving the side rule visible only down the top half.
     fillRect(x0 + 0.5f, y0, x0 + 2.5f, y1, COL_SIDE_RULE);
     fillRect(x1 - 2.5f, y0, x1 - 0.5f, y1, COL_SIDE_RULE);
-    if (const ResTIMG* kaz = decoTimg(DECO_KAZARI)) {
-        const f32 k = 40.0f;
-        const f32 kh = k * (f32)(u16)kaz->height / (f32)(u16)kaz->width;
-        drawTimgTinted(kaz, x0 + 3.0f, y0 + 3.0f - kh * 0.25f, k, kh, 210, INK, ORN);
-        // Functional defers the bottom flourish to drawTabs — it has to
-        // land ON the tab strip's bed but UNDER its plates, and the strip
-        // draws after this window.
-        if (!dualscreen::mainHudRestored()) {
-            drawTimgTintedMirror(kaz, x0 + 3.0f, y1 - kh - 3.0f + kh * 0.75f, k, kh, 210, INK,
-                ORN, false, true);
-        }
-    }
 }
 
 // Content window: the window fill over the Link-display box's own mottled
@@ -876,10 +855,12 @@ f32 drawDpadGlyph(dMeter2Draw_c* md, f32 x1, f32 bottomY) {
     if (menuOpen || md == NULL || ga::cast(md)->getButtonCrossPane() == NULL) {
         return 0.0f;
     }
-    const f32 dbox = 23.0f;
+    const f32 k = s_bandK;
+    const f32 dbox = 23.0f * k;
     // The up-label sits above the glyph and is part of the slot.
-    const f32 labelH = 14.0f;
-    const f32 dx = x1 - 130.0f;
+    const f32 labelH = 14.0f * k;
+    // Under the X/B column of the cluster.
+    const f32 dx = x1 - 73.0f * k - dbox * 0.5f;
     const f32 dy = bottomY - dbox;
     constexpr GXColor COL_DPAD = {126, 116, 96, 255};
     constexpr GXColor COL_DPAD_HI = {198, 184, 152, 255};
@@ -892,10 +873,10 @@ f32 drawDpadGlyph(dMeter2Draw_c* md, f32 x1, f32 bottomY) {
     const char* upLabel = ga::cast(md)->getDpadLabel(0);
     const char* rightLabel = ga::cast(md)->getDpadLabel(1);
     if (upLabel != NULL && upLabel[0] != 0) {
-        drawTextCentered(dx + dbox * 0.5f, dy - 4.0f, 10.0f, TEXT_MAIN, upLabel);
+        drawTextCentered(dx + dbox * 0.5f, dy - 4.0f * k, 10.0f * k, TEXT_MAIN, upLabel);
     }
     if (rightLabel != NULL && rightLabel[0] != 0) {
-        drawText(dx + dbox + 5.0f, dy + dbox * 0.5f + 4.0f, 10.0f, TEXT_MAIN, "%s",
+        drawText(dx + dbox + 5.0f * k, dy + dbox * 0.5f + 4.0f * k, 10.0f * k, TEXT_MAIN, "%s",
             rightLabel);
     }
     return dbox + labelH;

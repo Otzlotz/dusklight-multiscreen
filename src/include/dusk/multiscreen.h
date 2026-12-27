@@ -7,7 +7,8 @@ void setNativeCanvas(unsigned width, unsigned height, float scale);
 void applyNativeViewport();
 
 // How dark the second screen should be this frame, 0 (lit) to 1 (black):
-// the transition/load ramp and the cutscene fade, whichever is deeper.
+// the transition/load ramp, or the main screen's own fade to black. Cutscenes
+// and conversations alone do not darken it.
 // Ticked by beginFrameCompanionInput() — the GAME frame loop, which keeps
 // running while the HUD is torn down and no dashboard is drawn. dualscreen
 // applies it to the present blit, so the fade keeps advancing over a picture

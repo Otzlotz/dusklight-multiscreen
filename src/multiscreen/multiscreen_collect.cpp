@@ -16,6 +16,7 @@
 #include "d/d_msg_out_font.h"
 #include "dusk/version.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -99,24 +100,15 @@ void drawGearBoxes(f32 x0, f32 y0, f32 gearS, f32 gap) {
         const bool worn = itemNo == curSword || itemNo == curShield || itemNo == curClothes;
         drawMenuBox(bx, by, bx + gearS, by + gearS, worn ? 0xECD054FFu : CELL_RGBA);
         drawItemIcon(ICON_SLOT_EQUIP0 + i, itemNo, bx + 3.0f, by + 3.0f, gearS - 6.0f,
-            dComIfGs_isItemFirstBit(itemNo) ? 0xFF : 55);
+            dComIfGs_isItemFirstBit(itemNo) ? 0xFF : MISSING_ALPHA);
     }
 }
 
 // Heart-piece progress beside the gear rows: the pause menu's own art —
-// empty base plus one cumulative wedge overlay per collected piece, sized
-// to fill the block.
-void drawHeartPieceProgress(f32 leftEdge, f32 x1, f32 blockTop, f32 blockBottom, f32 hIcon) {
+// empty base plus one cumulative wedge overlay per collected piece, centred
+// on cx and on the block's height.
+void drawHeartPieceProgress(f32 cx, f32 blockTop, f32 blockBottom, f32 hIcon) {
     const int pieces = dComIfGs_getMaxLife() % 5;
-    // Nudged right of centre to sit past the gear column — but clamped, or
-    // the offset crowds the window edge once the layout narrows (the
-    // Functional content window is a good deal tighter than Cinematic's).
-    constexpr f32 EDGE_PAD = 14.0f;
-    f32 cx = (leftEdge + x1) * 0.5f + 25.0f;
-    const f32 cxMax = x1 - EDGE_PAD - hIcon * 0.5f;
-    if (cx > cxMax) {
-        cx = cxMax;
-    }
     const f32 hx = cx - hIcon * 0.5f;
     const f32 hy = (blockTop + blockBottom) * 0.5f - hIcon * 0.5f;
     // The game's own art (bilinear-filtered), so texture packs that replace
@@ -131,6 +123,11 @@ void drawHeartPieceProgress(f32 leftEdge, f32 x1, f32 blockTop, f32 blockBottom,
     }
 }
 
+const char* readerSectionName(int tab);
+
+// Rows at least this tall get larger icons and text.
+constexpr f32 NAMED_ROW_H = 60.0f;
+
 // Rows 4a/4b, three columns left-to-right: plain counters in the first
 // (quiver over poe), then the four tappable library cells — bugs/fish in
 // the middle, skills/mail on the right — which open their section as a
@@ -140,7 +137,7 @@ void drawCounterGrid(f32 x0, f32 x1, f32 rowY, f32 rowH, f32 rowGap) {
     const f32 gap = 14.0f;
     const f32 cellW = (x1 - x0 - 2.0f * gap) / 3.0f;
     // Margin inside the cell, or the tall quiver art touches the chamfered frame.
-    const f32 icon = rowH - 18.0f;
+    const f32 icon = std::min(rowH - 18.0f, 48.0f);
     const int arrowMax = dComIfGs_getArrowMax();
     const int quiverIdx = RAWICON_YADUTU1 + (arrowMax >= 100 ? 2 : arrowMax >= 60 ? 1 : 0);
     for (int cell = 0; cell < 6; cell++) {
@@ -151,42 +148,47 @@ void drawCounterGrid(f32 x0, f32 x1, f32 rowY, f32 rowH, f32 rowGap) {
         const f32 iy = cy + (rowH - icon) * 0.5f;
         f32 textPad = 8.0f;
         int rectIdx = -1;
+        const char* name = "";
         char text[16];
         text[0] = 0;
         switch (cell) {
         case 0: {  // quiver (counter)
             const ResTIMG* q = rawArchiveIcon(0, quiverIdx);
+            name = archiveText(0x165 + dItemNo_ARROW_LV1_e, "Quiver");
             const bool hasBow = dComIfGs_isItemFirstBit(dItemNo_BOW_e) != 0;
             if (q != NULL) {
-                drawTimg(q, ix, iy, icon, icon, hasBow ? 0xFF : 55);
+                drawTimg(q, ix, iy, icon, icon, hasBow ? 0xFF : MISSING_ALPHA);
             }
             snprintf(text, sizeof(text), hasBow ? "%d" : "-", arrowMax);
             break;
         }
         case 1: {  // bugs (opens the grid)
+            name = archiveText(0x5BA, "Golden Bugs");
             const int bugs = countBugs();
             drawItemIcon(ICON_SLOT_BUG0, dItemNo_M_BEETLE_e, ix, iy, icon,
-                bugs > 0 ? 0xFF : 55);
+                bugs > 0 ? 0xFF : MISSING_ALPHA);
             snprintf(text, sizeof(text), "%d/24", bugs);
             rectIdx = 0;
             break;
         }
         case 2: {  // skills (opens the reader)
+            name = readerSectionName(3);
             const int skills = countSkills();
             // Rotated 40 degrees, so its bounding box is taller than its
             // slot — shrink it or the corners clip the cell frame.
             const f32 scrollIcon = icon * 0.82f;
             drawScrollIcon(ix + (icon - scrollIcon) * 0.5f, iy + (icon - scrollIcon) * 0.5f,
-                scrollIcon, skills > 0 ? 0xFF : 55);
+                scrollIcon, skills > 0 ? 0xFF : MISSING_ALPHA);
             textPad = 12.0f;
             snprintf(text, sizeof(text), "%d/7", skills);
             rectIdx = 2;
             break;
         }
         case 3: {  // poe (counter)
+            name = archiveText(0x165 + dItemNo_POU_SPIRIT_e, "Poe Soul");
             const int poes = dComIfGs_getPohSpiritNum();
             drawItemIcon(ICON_SLOT_POE, dItemNo_POU_SPIRIT_e, ix, iy, icon,
-                poes > 0 ? 0xFF : 55);
+                poes > 0 ? 0xFF : MISSING_ALPHA);
             if (poes > 0) {
                 snprintf(text, sizeof(text), "%d", poes);
             } else {
@@ -195,24 +197,26 @@ void drawCounterGrid(f32 x0, f32 x1, f32 rowY, f32 rowH, f32 rowGap) {
             break;
         }
         case 4: {  // fish (opens the journal)
+            name = archiveText(0x5A1, "Fish Journal");
             const int species = countFishSpecies();
             if (const ResTIMG* t = collectIconTimg(0)) {
-                drawTimg(t, ix, iy, icon, icon, species > 0 ? 0xFF : 55);
+                drawTimg(t, ix, iy, icon, icon, species > 0 ? 0xFF : MISSING_ALPHA);
             } else {
                 drawItemIcon(ICON_SLOT_ROD, dItemNo_FISHING_ROD_1_e, ix, iy, icon,
-                    species > 0 ? 0xFF : 55);
+                    species > 0 ? 0xFF : MISSING_ALPHA);
             }
             snprintf(text, sizeof(text), "%d/6", species);
             rectIdx = 1;
             break;
         }
         default: {  // mail (opens the reader)
+            name = readerSectionName(4);
             const int letters = (int)dMeter2Info_getRecieveLetterNum();
             if (const ResTIMG* t = collectIconTimg(2)) {
-                drawTimg(t, ix, iy, icon, icon, letters > 0 ? 0xFF : 55);
+                drawTimg(t, ix, iy, icon, icon, letters > 0 ? 0xFF : MISSING_ALPHA);
             } else {
                 drawItemIcon(ICON_SLOT_LETTER, dItemNo_TKS_LETTER_e, ix, iy, icon,
-                    letters > 0 ? 0xFF : 55);
+                    letters > 0 ? 0xFF : MISSING_ALPHA);
             }
             if (letters > 0) {
                 snprintf(text, sizeof(text), "%d", letters);
@@ -223,7 +227,19 @@ void drawCounterGrid(f32 x0, f32 x1, f32 rowY, f32 rowH, f32 rowGap) {
             break;
         }
         }
-        drawText(ix + icon + textPad, cy + rowH * 0.5f + 5.0f, 14.0f, TEXT_MAIN, "%s", text);
+        const f32 textX = ix + icon + textPad;
+        const f32 midY = cy + rowH * 0.5f;
+        // The cells that open a page say so with a chevron.
+        const f32 textEnd = cx + cellW - (rectIdx >= 0 ? 24.0f : 8.0f);
+        if (rectIdx >= 0) {
+            drawText(cx + cellW - 18.0f, midY + 5.0f, 14.0f, TEXT_DIM, ">");
+        }
+        const bool tall = rowH >= NAMED_ROW_H;
+        const f32 nameTs = fittedTextSize(tall ? 13.0f : 11.0f, 9.0f, textEnd - textX, name);
+        drawTextEllipsized(textX, midY - (tall ? 6.0f : 4.0f), nameTs, textEnd - textX, TEXT_DIM,
+            name);
+        drawText(textX, midY + (tall ? 17.0f : 14.0f), tall ? 19.0f : 15.0f, TEXT_MAIN, "%s",
+            text);
         // Not while the section zoom is travelling: cx/cy are then the
         // interpolated underlay geometry, and a tap would re-open whichever
         // cell had drifted under the finger.
@@ -247,20 +263,27 @@ void drawScentAndShadowRow(f32 x0, f32 x1, f32 rowY, f32 rowH) {
     const u8 scent = dComIfGs_getCollectSmell();
     int scentSlot;
     const char* scentName = resolveScent(scent, &scentSlot);
-    const f32 icon = 30.0f;
+    const bool tall = rowH >= NAMED_ROW_H;
+    const f32 icon = tall ? 40.0f : 30.0f;
     const f32 iy = rowY + (rowH - icon) * 0.5f;
     if (const ResTIMG* t = scentSlot >= 0 ? collectIconTimg(scentSlot) : NULL) {
         drawTimg(t, x0 + 10.0f, iy, icon, icon, 0xFF);
     } else if (const ResTIMG* dim = collectIconTimg(3)) {
-        drawTimg(dim, x0 + 10.0f, iy, icon, icon, 55);
+        drawTimg(dim, x0 + 10.0f, iy, icon, icon, MISSING_ALPHA);
     }
     const f32 scentX = x0 + 10.0f + icon + 6.0f;
-    drawTextEllipsized(scentX, rowY + rowH * 0.5f + 5.0f, 14.0f,
-        (x0 + half) - 6.0f - scentX, TEXT_MAIN, scentName);
+    const f32 scentW = (x0 + half) - 6.0f - scentX;
+    const f32 scentMid = rowY + rowH * 0.5f;
+    drawTextEllipsized(scentX, scentMid - (tall ? 6.0f : 4.0f), tall ? 13.0f : 11.0f, scentW,
+        TEXT_DIM, txt(STR_SCENT));
+    drawTextEllipsized(scentX, scentMid + (tall ? 16.0f : 13.0f), tall ? 16.0f : 14.0f, scentW,
+        TEXT_MAIN, scentName);
 
     // Fused Shadows / Mirror Shards panel: name above the meter.
     const f32 fx0 = x0 + half + gap;
     drawMenuBox(fx0, rowY, x1, rowY + rowH, CELL_RGBA);
+    // Its label and meter are laid out for a 44-unit row; centre them in a taller one.
+    const f32 my = rowY + (rowH - 44.0f) * 0.5f;
     const u8 maskMdl = dMenu_Collect3D_c::getMaskMdlVisible();
     const char* fsLabel = localizedWord(0x05AA, "Fused Shadows");
     int fsHave = 0;
@@ -286,23 +309,58 @@ void drawScentAndShadowRow(f32 x0, f32 x1, f32 rowY, f32 rowH) {
     const f32 countX = x1 - 10.0f - measureText(13.0f, fsCount);
     const f32 labelMax = (countX - 8.0f) - (fx0 + 10.0f);
     const f32 labelTs = fittedTextSize(13.0f, 10.0f, labelMax, fsLabel);
-    drawTextEllipsized(fx0 + 10.0f, rowY + 19.0f, labelTs, labelMax,
+    drawTextEllipsized(fx0 + 10.0f, my + 19.0f, labelTs, labelMax,
         maskMdl != 0 ? TEXT_MAIN : TEXT_DIM, fsLabel);
-    drawText(countX, rowY + 19.0f, 13.0f, maskMdl != 0 ? TEXT_ACCENT : TEXT_DIM, "%s",
+    drawText(countX, my + 19.0f, 13.0f, maskMdl != 0 ? TEXT_ACCENT : TEXT_DIM, "%s",
         fsCount);
     const f32 bx0 = fx0 + 10.0f;
     const f32 bx1 = x1 - 10.0f;
     constexpr GXColor COL_BAR_BG = {10, 9, 7, 210};
-    fillRect(bx0, rowY + 26.0f, bx1, rowY + 38.0f, COL_BAR_BG);
+    fillRect(bx0, my + 26.0f, bx1, my + 38.0f, COL_BAR_BG);
     if (maskMdl != 0 && fsHave > 0) {
         constexpr GXColor COL_BAR_FILL = {235, 200, 90, 255};
-        fillRect(bx0 + 1.0f, rowY + 27.0f,
-            bx0 + 1.0f + (bx1 - bx0 - 2.0f) * (f32)fsHave / (f32)fsTotal, rowY + 37.0f,
+        fillRect(bx0 + 1.0f, my + 27.0f,
+            bx0 + 1.0f + (bx1 - bx0 - 2.0f) * (f32)fsHave / (f32)fsTotal, my + 37.0f,
             COL_BAR_FILL);
     }
 }
 
+void drawEquipMessage(f32 x, f32 y) {
+    if (s_equipMsgFrames > 0) {
+        constexpr u32 TEXT_WARN = 0xF0A050FF;
+        drawText(x, y, 14.0f, TEXT_WARN, "%s", s_equipMsg);
+    }
+}
+
+// Wide windows (ultrawide monitors, touch bars): gear, heart and counters side by side on the
+// same three rows, so the width is used and the counters have room for their names.
+void drawCollectOverviewWide(f32 x0, f32 y0, f32 x1, f32 y1) {
+    constexpr f32 GAP = 9.0f;
+    constexpr f32 INSET = 16.0f;
+    constexpr f32 GROUP_GAP = 24.0f;
+    constexpr f32 MSG_H = 24.0f;  // the equip feedback line under the block
+    const f32 availH = y1 - y0 - MSG_H;
+    const f32 cell = std::clamp((availH - 2.0f * GAP) / 3.0f, 20.0f, 88.0f);
+    const f32 blockH = 3.0f * cell + 2.0f * GAP;
+    const f32 top = y0 + std::max(0.0f, (availH - blockH) * 0.5f);
+    const f32 gearX = x0 + INSET;
+    drawGearBoxes(gearX, top, cell, GAP);
+    const f32 heart = blockH * 0.6f;
+    const f32 heartX = gearX + 3.0f * cell + 2.0f * GAP + GROUP_GAP;
+    drawHeartPieceProgress(heartX + heart * 0.5f, top, top + blockH, heart);
+    const f32 statsX = heartX + heart + GROUP_GAP;
+    drawCounterGrid(statsX, x1 - INSET, top, cell, GAP);
+    drawScentAndShadowRow(statsX, x1 - INSET, top + 2.0f * (cell + GAP), cell);
+    drawEquipMessage(gearX, top + blockH + 18.0f);
+}
+
 void drawCollectOverview(f32 x0, f32 y0, f32 x1, f32 y1) {
+    // Decided on the window, not on the box passed in: that one shrinks and grows during page
+    // transitions, and the arrangement must not flip halfway.
+    if (s_contentRect[2] - s_contentRect[0] >= 900.0f) {
+        drawCollectOverviewWide(x0, y0, x1, y1);
+        return;
+    }
     // Compact enough that the equip feedback line below row 5 stays inside
     // the window.
     const f32 gearS = 50.0f;
@@ -311,25 +369,27 @@ void drawCollectOverview(f32 x0, f32 y0, f32 x1, f32 y1) {
     const f32 blockTop = y0 + 2.0f;
     const f32 blockBottom = blockTop + 3.0f * gearS + 2.0f * gap;
     drawGearBoxes(gearX, blockTop, gearS, gap);
-    drawHeartPieceProgress(gearX + 2.0f * (gearS + gap), x1, blockTop, blockBottom, 132.0f);
+    // Nudged right of centre to sit past the gear column — but clamped, or
+    // the offset crowds the window edge once the layout narrows (the
+    // Functional content window is a good deal tighter than Cinematic's).
+    constexpr f32 HEART = 132.0f;
+    constexpr f32 EDGE_PAD = 14.0f;
+    const f32 heartCx = std::min((gearX + 2.0f * (gearS + gap) + x1) * 0.5f + 25.0f,
+        x1 - EDGE_PAD - HEART * 0.5f);
+    drawHeartPieceProgress(heartCx, blockTop, blockBottom, HEART);
     const f32 rowInset = 16.0f;
     const f32 row4 = blockBottom + 8.0f;
     drawCounterGrid(x0 + rowInset, x1 - rowInset, row4, 44.0f, 8.0f);
     const f32 row5 = row4 + 2.0f * 44.0f + 8.0f + 8.0f;
     drawScentAndShadowRow(x0 + rowInset, x1 - rowInset, row5, 44.0f);
-    if (s_equipMsgFrames > 0) {
-        constexpr u32 TEXT_WARN = 0xF0A050FF;
-        // Centered between the scent row and the window bottom, starting at
-        // the boxes' left edge.
-        const f32 msgY = (row5 + 44.0f + y1) * 0.5f + 5.0f;
-        drawText(x0 + rowInset, msgY, 14.0f, TEXT_WARN, "%s", s_equipMsg);
-    }
+    // Centered between the scent row and the window bottom, starting at
+    // the boxes' left edge.
+    drawEquipMessage(x0 + rowInset, (row5 + 44.0f + y1) * 0.5f + 5.0f);
 }
 
 f32 drawSectionHeader(f32 x0, f32 y0, f32 x1, f32 iconSize, f32 titleSize, const char* title,
     bool detail);
 void sectionTitle(u32 msgId, const char* fallback, char* out, int cap, int have, int total);
-const char* readerSectionName(int tab);
 
 void drawCollectBugs(f32 x0, f32 y0, f32 x1) {
     const f32 tIcon = 26.0f;
@@ -349,7 +409,7 @@ void drawCollectBugs(f32 x0, f32 y0, f32 x1) {
         const f32 bx = x0 + (i % bugCols) * bugCell + (bugCell - bugIcon) * 0.5f;
         const f32 by = y0 + 4.0f + (i / bugCols) * (bugIcon + 6.0f);
         drawItemIcon(ICON_SLOT_BUG0 + i, itemNo, bx, by, bugIcon,
-            dComIfGs_isItemFirstBit(itemNo) ? 0xFF : 55);
+            dComIfGs_isItemFirstBit(itemNo) ? 0xFF : MISSING_ALPHA);
     }
 }
 
@@ -362,7 +422,7 @@ void drawCollectFish(f32 x0, f32 y0, f32 x1) {
         drawTimg(t, iconX, y0 + 2.0f, rodIcon, rodIcon, 0xFF);
     } else {
         drawItemIcon(ICON_SLOT_ROD, dItemNo_FISHING_ROD_1_e, iconX, y0 + 2.0f, rodIcon,
-            dComIfGs_isItemFirstBit(dItemNo_FISHING_ROD_1_e) ? 0xFF : 55);
+            dComIfGs_isItemFirstBit(dItemNo_FISHING_ROD_1_e) ? 0xFF : MISSING_ALPHA);
     }
     // Species names from the game's own message archive, so they follow the
     // language. Order is the SAVE-DATA index (the one getFishNum takes),
@@ -910,7 +970,7 @@ void drawSkillsList(f32 x0, f32 y0, f32 x1, f32 y1) {
         }
         drawMenuBox(x0, ry, rx1, ry + rowH, i == s_collectSel ? 0x5A4A2AFFu : CELL_RGBA);
         const bool got = skillLearned(i);
-        drawScrollIcon(x0 + 12.0f, ry + (rowH - 30.0f) * 0.5f, 30.0f, got ? 0xFF : 55);
+        drawScrollIcon(x0 + 12.0f, ry + (rowH - 30.0f) * 0.5f, 30.0f, got ? 0xFF : MISSING_ALPHA);
         // Two fixed columns: the ordinal, then the technique name.
         constexpr f32 ORD_X = 54.0f;
         constexpr f32 NAME_X = 210.0f;
