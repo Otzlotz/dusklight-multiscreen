@@ -42,6 +42,11 @@ f32 s_guideNextRect[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 // "back to the list" control has to live inside the panel.
 f32 s_guideListRect[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
+// Opened at a check from the map (guideOpenCheck): Back closes the reader instead of listing.
+bool s_guideFromMap = false;
+// The node of the section to scroll to once it is wrapped, -1 for none.
+int s_guideJumpNode = -1;
+
 dusk::guide::Document s_doc;
 bool s_docLoaded = false;
 std::string s_docId;
@@ -755,8 +760,16 @@ void rewrapIfNeeded(f32 width) {
         return;
     }
     s_lineCount = 0;
-    for (const auto& n : s_doc.sections[(std::size_t)s_guideSection].nodes) {
-        wrapNode(n, width);
+    const auto& nodes = s_doc.sections[(std::size_t)s_guideSection].nodes;
+    for (std::size_t i = 0; i < nodes.size(); i++) {
+        if ((int)i == s_guideJumpNode) {
+            s_guideJumpNode = -1;
+            s_scrollGuide = 0.0f;  // the draw clamps it to the section's end
+            for (int l = 0; l < s_lineCount; l++) {
+                s_scrollGuide += s_lineH[l];
+            }
+        }
+        wrapNode(nodes[i], width);
     }
     if (s_lineCount >= GUIDE_LINES_MAX) {
         // The cap is a fixed buffer, not a policy. Measured against the real
@@ -841,6 +854,9 @@ void drawBodyLine(int idx, f32 x, f32 y, FontDrawContext* ctx) {
 f32 lineAdvance(int idx) {
     return s_lineH[idx];
 }
+
+// The guide export_check_guide queues (tracker/tptracker_source.cpp): the slug of its title.
+constexpr const char* kCheckGuideId = "tptracker-check-guide";
 
 // Rebuilds the browse list and reports whether anything is saved. Cheap: one
 // small index read, no documents touched.
@@ -1021,8 +1037,46 @@ void guideOpen() {
     }
 }
 
+bool guideOpenCheck(const std::string& name) {
+    if (!getSettings().game.guideEnabled.getValue()) {
+        return false;
+    }
+    if (!ensureDocument(kCheckGuideId)) {
+        dusk::guide::begin_import();  // it may still be waiting in the import folder
+        return false;
+    }
+    const std::string heading = dusk::guide::utf8_to_latin1(name);
+    for (std::size_t s = 0; s < s_doc.sections.size(); s++) {
+        const auto& nodes = s_doc.sections[s].nodes;
+        for (std::size_t n = 0; n < nodes.size(); n++) {
+            if (nodes[n].kind != dusk::guide::NodeKind::Heading || nodes[n].text != heading) {
+                continue;
+            }
+            guideOpen();
+            s_guideSection = (int)s;
+            s_guideJumpNode = (int)n;
+            s_wrappedSection = -2;
+            // In the Wii U layout the reader is a page of its own, and the tabs lead back.
+            s_guideFromMap = dusk::dualscreen::mainHudRestored();
+            if (!s_guideFromMap) {
+                s_page.store(PAGE_GUIDE);
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+bool guideOpenedFromMap() {
+    return s_guideFromMap;
+}
+
 // One step out: section -> list -> closed. Driven by the context tab.
 void guideBack() {
+    if (s_guideFromMap) {
+        guideClose();
+        return;
+    }
     if (s_guideSection >= 0) {
         s_guideSection = -1;
         s_scrollGuide = 0.0f;
@@ -1041,6 +1095,7 @@ void guideBack() {
 
 void guideClose() {
     s_guideOpen = false;
+    s_guideFromMap = false;
 }
 
 namespace {

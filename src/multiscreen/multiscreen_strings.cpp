@@ -190,6 +190,8 @@ const char* const l_strings[][5] = {
     // whole world map.
     {"Area", "Gebiet", "Zone", "Zona", "Zona"},
     {"World", "Welt", "Monde", "Mundo", "Mondo"},
+    // STR_CHECKS - randomizer players use the English word in all of these.
+    {"Checks", "Checks", "Checks", "Checks", "Check"},
 };
 // NOLINTEND(bugprone-suspicious-missing-comma)
 

@@ -5,9 +5,10 @@
 // Anti-Spoiler Log header) switch whole groups off, and an off group is vanilla: nothing to find
 // there, so the map should not mark it. Pure, so tests/ checks it.
 
+#include "rando_logic.hpp"
+
 #include <cstdint>
 #include <string>
-#include <string_view>
 
 namespace dsc::tracker {
 
@@ -23,7 +24,8 @@ enum CheckCat : uint16_t {
     CatOverworld = 128,    // "Overworld"
     CatDungeon = 256,      // "Dungeon"
     CatGoldenWolf = 512,   // "Golden Wolf"               <- Hidden Skills
-    CatNeverCheck = 1024,  // "Hint Sign", "Non-Item Location": not item checks at all
+    CatNeverCheck = 1024,  // "Hint Sign", "Non-Item Location", "Twilit Insect" (its tear is always
+                           // its own, and the game marks it): not item checks at all
 };
 
 inline uint16_t category_bit(const std::string& c) {
@@ -37,7 +39,9 @@ inline uint16_t category_bit(const std::string& c) {
     if (c == "Overworld") return CatOverworld;
     if (c == "Dungeon") return CatDungeon;
     if (c == "Golden Wolf") return CatGoldenWolf;
-    if (c == "Hint Sign" || c == "Non-Item Location") return CatNeverCheck;
+    if (c == "Hint Sign" || c == "Non-Item Location" || c == "Twilit Insect") {
+        return CatNeverCheck;
+    }
     return 0;
 }
 
@@ -55,41 +59,25 @@ struct SeedSettings {
     PoeSouls poes = PoeSouls::All;
 };
 
-// Reads the "Name: value" lines of a settings file (the settings block of an Anti-Spoiler Log
-// has the same shape); other lines are ignored.
-inline SeedSettings parse_seed_settings(std::string_view text) {
+// The groups out of a seed's settings (parse_settings_map, rando_logic.hpp).
+inline SeedSettings seed_settings_from(const SettingsMap& all) {
     SeedSettings s;
-    size_t pos = 0;
-    while (pos < text.size()) {
-        size_t end = text.find('\n', pos);
-        if (end == std::string_view::npos) {
-            end = text.size();
-        }
-        std::string_view line = text.substr(pos, end - pos);
-        pos = end + 1;
-        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
-            line.remove_suffix(1);
-        }
-        const size_t colon = line.find(": ");
-        if (colon == std::string_view::npos) {
-            continue;
-        }
-        const std::string_view key = line.substr(0, colon);
-        const std::string_view val = line.substr(colon + 2);
-        const bool on = val == "On";
-        if (key == "Golden Bugs") s.goldenBugs = on;
-        else if (key == "Sky Characters") s.skyCharacters = on;
-        else if (key == "Gifts From NPCs") s.gifts = on;
-        else if (key == "Shop Items") s.shop = on;
-        else if (key == "Hidden Skills") s.hiddenSkills = on;
-        else if (key == "Hidden Rupees") s.hiddenRupees = on;
-        else if (key == "Freestanding Rupees") s.freeRupees = on;
-        else if (key == "Poe Souls") {
-            s.poes = val == "Vanilla" ? PoeSouls::Vanilla
-                : val == "Overworld"  ? PoeSouls::Overworld
-                : val == "Dungeon"    ? PoeSouls::Dungeon
-                                      : PoeSouls::All;
-        }
+    const auto on = [&](const char* key) {
+        const auto it = all.find(key);
+        return it == all.end() || it->second == "On";
+    };
+    s.goldenBugs = on("Golden Bugs");
+    s.skyCharacters = on("Sky Characters");
+    s.gifts = on("Gifts From NPCs");
+    s.shop = on("Shop Items");
+    s.hiddenSkills = on("Hidden Skills");
+    s.hiddenRupees = on("Hidden Rupees");
+    s.freeRupees = on("Freestanding Rupees");
+    if (const auto it = all.find("Poe Souls"); it != all.end()) {
+        s.poes = it->second == "Vanilla" ? PoeSouls::Vanilla
+            : it->second == "Overworld"  ? PoeSouls::Overworld
+            : it->second == "Dungeon"    ? PoeSouls::Dungeon
+                                         : PoeSouls::All;
     }
     return s;
 }
