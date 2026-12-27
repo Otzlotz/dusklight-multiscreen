@@ -20,6 +20,7 @@
 #include "m_Do/m_Do_dvd_thread.h"
 #include "m_Do/m_Do_ext.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace dusk::companion {
@@ -27,12 +28,13 @@ namespace {
 
 #include "multiscreen_dmap_icons.inc"
 
-// Fraction of the target left as margin around the whole-floor fit. The
-// logical target size is DMAP_TEX_SIZE (the PC render-size boost scales the
-// real pixel resolution on top, exactly as for the minimap texture).
+namespace mv = dsc::mapview;
+
+// Part of the window the whole-floor fit fills.
 constexpr f32 DMAP_FIT = 0.92f;
 
 dMenu_DmapMap_c* s_inst;
+mv::TexSize s_size{};
 mDoDvdThd_mountArchive_c* s_mount;
 // CI palette for the render target: dat/data.dat from res-d.arc (120 RGB5A3
 // entries, 240 bytes). makeResTIMG stores palette - timg into ResTIMG's
@@ -91,6 +93,7 @@ void releaseRenderer() {
         s_inst->_delete();
         JKR_DELETE(s_inst);
         s_inst = NULL;
+        s_size = {};
         s_dmapGen++;  // invalidate the page's blit cache (pointer may be reused)
     }
     s_dmapReady = false;
@@ -174,7 +177,12 @@ void gatherIcons(int i_floor) {
 }  // namespace
 
 const ResTIMG* dmapTimg() {
-    return s_inst != NULL ? s_inst->getResTIMGPointer(0) : NULL;
+    // isDraw: rendered since it was created or resized.
+    return s_inst != NULL && s_inst->mRend[0].isDraw() ? s_inst->getResTIMGPointer(0) : NULL;
+}
+
+const mv::TexSize& dmapSize() {
+    return s_size;
 }
 
 const ResTIMG* dmapFloorFaceTimg(bool i_wolf) {
@@ -209,28 +217,22 @@ const ResTIMG* dmapFloorBossMarkTimg() {
     return (const ResTIMG*)l_dmapFloorBossBti;
 }
 
-// Stay-room fit zoom (the minimap-style close view): room span * 1.6 mapped
-// into the dungeon window, clamped to the gesture zoom range. 0 when the
-// room bounds are unknown.
-static f32 roomFitZoom(int i_stayNo, f32 i_size) {
+// Stay-room fit zoom (the close view): the room plus some surroundings (span
+// * 1.6) in the window, relative to the whole-dungeon fit and clamped to the
+// gesture zoom range. 0 when the room bounds are unknown.
+static f32 roomFitZoom(int i_stayNo, f32 i_wholeFit) {
     f32 rx0 = 0.0f;
     f32 rz0 = 0.0f;
     f32 rx1 = 0.0f;
     f32 rz1 = 0.0f;
     dMapInfo_n::getRoomMinMaxXZ(i_stayNo, &rx0, &rz0, &rx1, &rz1);
-    const f32 rw = rx1 > rx0 ? rx1 - rx0 : rx0 - rx1;
-    const f32 rh = rz1 > rz0 ? rz1 - rz0 : rz0 - rz1;
-    const f32 roomSpan = (rw > rh ? rw : rh) * 1.6f;
-    if (roomSpan <= 0.0f) {
+    const mv::Bounds room{std::min(rx0, rx1), std::min(rz0, rz1), std::max(rx0, rx1),
+        std::max(rz0, rz1)};
+    const f32 fit = mv::fit_cm_per_px(room, s_mapWindowW, s_mapWindowH, 1.0f / 1.6f);
+    if (fit <= 0.0f) {
         return 0.0f;
     }
-    f32 zoom = i_size / (DMAP_FIT * roomSpan);
-    if (zoom < 1.0f) {
-        zoom = 1.0f;
-    } else if (zoom > 4.0f) {
-        zoom = 4.0f;
-    }
-    return zoom;
+    return std::clamp(i_wholeFit / fit, 1.0f, 4.0f);
 }
 
 void dmapUpdate() {
@@ -258,24 +260,13 @@ void dmapUpdate() {
     dMap_c* map = meterMap != NULL ? ga::cast(meterMap)->getDMap() : NULL;
     const bool inDungeon =
         map != NULL && map->getStayType() == 1 && dMpath_c::isExistMapPathData();
-    // On dungeon entry, clear the overworld minimap steering: the floor map
-    // replaces the minimap here, and stale offsets would keep shifting the
-    // (hidden) minimap render via mapViewAdjust for the whole dungeon.
-    static bool s_wasDungeon = false;
-    if (inDungeon && !s_wasDungeon) {
-        s_mapViewOffX = 0.0f;
-        s_mapViewOffZ = 0.0f;
-        s_mapRenderScale = 1.0f;
-        s_mapZoom = 1.0f;
-        s_mapPanX = 0.0f;
-        s_mapPanY = 0.0f;
-    }
-    s_wasDungeon = inDungeon;
     s_dmapAvailable = inDungeon;
     if (!inDungeon) {
         releaseRenderer();
+        areaMapUpdate(map);
         return;
     }
+    areaMapUpdate(NULL);  // forgets its view: leaving the dungeon starts at home again
     if (!dualscreen::hudOnCompanion() || !ensurePalette()) {
         return;
     }
@@ -323,10 +314,13 @@ void dmapUpdate() {
 
     // Whole-dungeon window baseline at zoom 1 so floor switches don't jump;
     // zoom divides the window (real render zoom, always sharp).
-    const f32 sizeX = dMpath_c::getSizeX();
-    const f32 sizeZ = dMpath_c::getSizeZ();
-    const f32 size = sizeX > sizeZ ? sizeX : sizeZ;
-    if (size <= 0.0f) {
+    const f32 winW = s_mapWindowW;
+    const f32 winH = s_mapWindowH;
+    const mv::Bounds bounds{dMpath_c::getMinX(), dMpath_c::getMinZ(), dMpath_c::getMaxX(),
+        dMpath_c::getMaxZ()};
+    const f32 wholeFit = mv::fit_cm_per_px(bounds, winW, winH, DMAP_FIT);
+    const mv::TexSize size = mv::tex_size(winW, winH, (f32)DMAP_TEX_SIZE, s_pixelScale);
+    if (wholeFit <= 0.0f || size.pixelW == 0) {
         return;
     }
     const s8 stayNo = (s8)dComIfGp_roomControl_getStayNo();
@@ -365,7 +359,7 @@ void dmapUpdate() {
         s_dmapResetReq = false;
         s_dmapFollow = true;
         if (stayRoomValid) {
-            const f32 fit = roomFitZoom(stayNo, size);
+            const f32 fit = roomFitZoom(stayNo, wholeFit);
             if (fit > 0.0f) {
                 s_dmapZoom = fit;
             }
@@ -376,7 +370,6 @@ void dmapUpdate() {
     } else if (s_dmapZoom > 4.0f) {
         s_dmapZoom = 4.0f;
     }
-    const f32 cmPerTexel = size / ((f32)DMAP_TEX_SIZE * DMAP_FIT) / s_dmapZoom;
     const f32 baseCx = dMpath_c::getCenterX();
     const f32 baseCz = dMpath_c::getCenterZ();
 
@@ -392,7 +385,7 @@ void dmapUpdate() {
             dMapInfo_n::getRoomCenter(stayNo, &tx, &tz);
             // Re-fit the zoom to the room being followed, gliding alongside
             // the pan, so crossing into a differently-sized room refits it.
-            const f32 fit = roomFitZoom(stayNo, size);
+            const f32 fit = roomFitZoom(stayNo, wholeFit);
             if (fit > 0.0f) {
                 s_dmapZoom += (fit - s_dmapZoom) * ANIM_RATE_GLIDE;
             }
@@ -403,11 +396,16 @@ void dmapUpdate() {
         s_dmapOffZ += ((tz - baseCz) - s_dmapOffZ) * ANIM_RATE_GLIDE;
     }
 
-    // Keep the render window on the dungeon: the clamp converges to the
-    // dungeon center as the window grows (whole floor at zoom 1).
-    const f32 span = size / (DMAP_FIT * s_dmapZoom);
-    const f32 maxOffX = sizeX > span ? (sizeX - span) * 0.5f : 0.0f;
-    const f32 maxOffZ = sizeZ > span ? (sizeZ - span) * 0.5f : 0.0f;
+    // Following: keep the render window on the dungeon; the clamp converges to
+    // the dungeon center as the window grows (whole floor at zoom 1). Moved by
+    // hand: any part of the dungeon can be brought to the middle.
+    const f32 cmPerPx = wholeFit / s_dmapZoom;
+    const f32 sizeX = dMpath_c::getSizeX();
+    const f32 sizeZ = dMpath_c::getSizeZ();
+    const f32 spanX = s_dmapFollow ? winW * cmPerPx : 0.0f;
+    const f32 spanZ = s_dmapFollow ? winH * cmPerPx : 0.0f;
+    const f32 maxOffX = sizeX > spanX ? (sizeX - spanX) * 0.5f : 0.0f;
+    const f32 maxOffZ = sizeZ > spanZ ? (sizeZ - spanZ) * 0.5f : 0.0f;
     if (s_dmapOffX < -maxOffX) {
         s_dmapOffX = -maxOffX;
     } else if (s_dmapOffX > maxOffX) {
@@ -420,12 +418,20 @@ void dmapUpdate() {
     }
     const f32 cx = baseCx + s_dmapOffX;
     const f32 cz = baseCz + s_dmapOffZ;
-    s_inst->mRend[0].entry(cx, cz, cmPerTexel, (s8)dComIfGp_roomControl_getStayNo(),
-        (s8)floor, 1.0f);
+    const bool resized = !(size == s_size);
+    s_size = size;  // before the resize: mapRenderPixels answers from it
+    if (resized) {
+        // Drop the page's picture before its texture changes size.
+        invalidateDmapPicture();
+        u8* const image = s_inst->mMapImage_p[0];
+        GXDestroyCopyTex(image);
+        s_inst->mRend[0].init(image, size.logicalW, size.logicalH, size.logicalW, size.logicalH);
+        s_inst->mRend[0].makeResTIMG(s_inst->mResTIMG[0], size.logicalW, size.logicalH, image,
+            s_palette, 30);
+    }
+    s_inst->mRend[0].entry(cx, cz, cmPerPx * winH / (f32)size.logicalH, stayNo, (s8)floor, 1.0f);
     gatherIcons(floor);
-    s_dmapViewCx = cx;
-    s_dmapViewCz = cz;
-    s_dmapCmPerTexel = cmPerTexel;
+    s_dmapView = {cx, cz, cmPerPx, winW, winH};
     s_dmapViewFloor = floor;
     s_dmapReady = true;
 }

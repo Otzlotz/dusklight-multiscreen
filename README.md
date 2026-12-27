@@ -49,6 +49,13 @@ panel.
 - Mouse: click = tap, drag = pan or scroll, wheel = zoom the map or scroll the list under the
   pointer. The map also has - / + buttons beside Reset. On a touch screen, two fingers pinch-zoom
   the map.
+- **The map fills its window.** The second screen renders its own map in the shape and resolution of
+  the map window instead of enlarging the game's square minimap, in the field and in dungeons. It
+  starts with the room you are in fitted to the window. Zoom out (wheel, pinch, -) until the whole
+  area is visible, zoom in up to 6x, drag anywhere on it to move. In stages made of several outdoor
+  rooms, such as Hyrule Field, every room you have visited is drawn, not only the current one. A
+  view you moved stays where it is when you walk into the next room; Reset returns to the current
+  room. The minimap on the main window is not affected. (Not yet checked in the real game.)
 - **Map: Area / World.** In the field, the switch top-right of the map shows either the local area
   map or the whole world map: the pause map's region pictures, unvisited regions dimmed, with a
   marker where you are. Zoom, pan and Reset work on both. Tap a region to glide onto it and see
@@ -197,7 +204,7 @@ nothing changes.
 - `src/include/dusk/game_access.h` + `src/game_access.cpp` — the fork's added game-class accessors on
   data-free "access" subclasses (`ga::cast(x)->method()`).
 - `src/hooks.cpp` — the fork's game-source edits as pre/post hooks (HUD partition, pulses, A/B corner
-  shift, meter lifecycle, contextual panels, minimap, pad injection, scene changes, gear reload pump).
+  shift, meter lifecycle, contextual panels, map render size, pad injection, scene changes, gear reload pump).
 - `src/slots.cpp` — slot I/II substitute (see below). `src/config.cpp` — settings + Mods panel.
 
 ## Differences from the fork

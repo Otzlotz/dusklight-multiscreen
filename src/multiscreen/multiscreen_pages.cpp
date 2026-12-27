@@ -29,6 +29,7 @@
 #include "d/d_stage.h"
 #include "dolphin/gx/GXAurora.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <vector>
 #include <cstring>
@@ -36,13 +37,9 @@
 namespace dusk::companion {
 namespace {
 
-// The map page's own texture cache (independent of the gfx icon cache):
-// the live map render texture is re-uploaded only when the game swaps it,
-// and invalidated across stage transitions where the pointer is reused.
+// The area map's picture (independent of the gfx icon cache). Dropped by
+// invalidateAreaMapPicture when the render changes size.
 J2DPicture* s_mapPic;
-const ResTIMG* s_lastMapTimg;
-f32 s_lastMapW = 448.0f;
-f32 s_lastMapH = 448.0f;
 char s_mapStage[12];
 // Frames the stage has been fully up with no minimap texture. Past the
 // grace period the stage is treated as having no map at all (boss arenas)
@@ -344,70 +341,52 @@ void drawOoccooButton(f32 x0, f32 y1) {
     s_ooccooBtnRect[3] = y1 - 4.0f * k;
 }
 
-// Steer the live map render with the finger drag, then keep the shifted
-// render-window center inside the stage's map-path bounds.
-void miniMapApplyPan(dMap_c* map, f32 drawW, f32 drawH) {
-    // Convert the finger drag (canvas px) into a world-space view offset
-    // that steers the live map render (dMap_c::_draw adds it to the render
-    // window center via mapViewWorldOffset). The full texture spans
-    // baseTexSize / texelPerCm world-cm, so one canvas pixel is
-    // worldExtent / draw size. Content follows the finger, so the render
-    // center moves the opposite way; mirror mode flips the render's X
-    // projection, so the X sign flips with it.
-    if ((s_mapPanX != 0.0f || s_mapPanY != 0.0f) && map->getTexelPerCm() > 0.0f) {
-        const f32 worldW = (f32)ga::cast(map)->getTexSizeX() / map->getTexelPerCm() * s_mapRenderScale;
-        const f32 worldH = (f32)map->getTexSizeY() / map->getTexelPerCm() * s_mapRenderScale;
-        const f32 xSign = getSettings().game.enableMirrorMode ? -1.0f : 1.0f;
-        s_mapViewOffX -= s_mapPanX * (worldW / drawW) * xSign;
-        s_mapViewOffZ -= s_mapPanY * (worldH / drawH);
-    }
-    s_mapPanX = 0.0f;
-    s_mapPanY = 0.0f;
-    // Keep the shifted render-window center inside the stage's map-path
-    // bounds so the view can't wander into empty space forever. The range
-    // is widened to always include zero: in some stages (Zora's Domain)
-    // the live map center sits OUTSIDE the map-path box, and clamping
-    // toward it would inject a phantom pan every frame — Reset stuck lit
-    // and the view jittering against the game's own center.
-    f32 loX = dMpath_c::getMinX() - ga::cast(map)->getCenterX();
-    f32 hiX = dMpath_c::getMaxX() - ga::cast(map)->getCenterX();
-    f32 loZ = dMpath_c::getMinZ() - map->getCenterZ();
-    f32 hiZ = dMpath_c::getMaxZ() - map->getCenterZ();
-    if (loX > 0.0f) {
-        loX = 0.0f;
-    }
-    if (hiX < 0.0f) {
-        hiX = 0.0f;
-    }
-    if (loZ > 0.0f) {
-        loZ = 0.0f;
-    }
-    if (hiZ < 0.0f) {
-        hiZ = 0.0f;
-    }
-    if (s_mapViewOffX < loX) {
-        s_mapViewOffX = loX;
-    } else if (s_mapViewOffX > hiX) {
-        s_mapViewOffX = hiX;
-    }
-    if (s_mapViewOffZ < loZ) {
-        s_mapViewOffZ = loZ;
-    } else if (s_mapViewOffZ > hiZ) {
-        s_mapViewOffZ = hiZ;
-    }
-}
-
 // Mirror mode flips the map's X axis along with the world.
 f32 mapXSign() {
     return getSettings().game.enableMirrorMode ? -1.0f : 1.0f;
 }
 
+// World position -> canvas, for overlays on a map picture drawn centred on (midX, midY) at
+// drawW x drawH. The picture is only stretched away from its own window size while the page
+// grows in.
+void projectOnMap(const MapRenderView& v, f32 midX, f32 midY, f32 drawW, f32 drawH, f32 x, f32 z,
+    f32* o_x, f32* o_y) {
+    *o_x = midX + (x - v.cx) * mapXSign() / v.cmPerPx * (drawW / v.w);
+    *o_y = midY + (z - v.cz) / v.cmPerPx * (drawH / v.h);
+}
+
+// Closest zoom of the area map, relative to the room's fit.
+constexpr f32 AREA_MAX_ZOOM = 6.0f;
+
+// Apply this frame's pinch/drag to the area map's view; areaMapUpdate clamps it and renders the
+// result next frame. Content follows the finger, so the centre moves the opposite way.
+void areaMapApplyGestures(f32 midX, f32 midY) {
+    const int pinchMilli = s_mapPinchDeltaMilli.exchange(0);
+    if (pinchMilli != 0) {
+        const f32 before = s_mapZoom;
+        s_mapZoom = std::clamp(before * (1.0f + (f32)pinchMilli / 1000.0f), s_areaMinZoom,
+            std::max(AREA_MAX_ZOOM, before));
+        f32 fx = 0.0f;
+        f32 fy = 0.0f;
+        if (takeZoomFocus(&fx, &fy)) {
+            const f32 cmBefore = s_areaFit / before;
+            const f32 cmAfter = s_areaFit / s_mapZoom;
+            s_mapViewOffX +=
+                dsc::mapview::zoom_shift(fx - midX, cmBefore, cmAfter) * mapXSign();
+            s_mapViewOffZ += dsc::mapview::zoom_shift(fy - midY, cmBefore, cmAfter);
+        }
+    }
+    s_mapViewOffX -= s_mapPanX * s_areaFit / s_mapZoom * mapXSign();
+    s_mapViewOffZ -= s_mapPanY * s_areaFit / s_mapZoom;
+    s_mapPanX = 0.0f;
+    s_mapPanY = 0.0f;
+}
+
 // Apply this frame's pinch/drag to the dungeon render view. Consumes the
 // pending gesture deltas; dmapUpdate picks the result up next frame.
-void dmapApplyGestures(f32 drawW, f32 midX, f32 midY) {
+void dmapApplyGestures(f32 midX, f32 midY) {
     // Pinch scales the real render zoom; drag pans the render center (content
-    // follows the finger). All world <-> canvas math uses the LOGICAL texel
-    // size — the timg's pixel size carries the PC resolution boost.
+    // follows the finger).
     const int pinchMilli = s_mapPinchDeltaMilli.exchange(0);
     if (pinchMilli != 0) {
         const f32 zoomBefore = s_dmapZoom;
@@ -421,19 +400,18 @@ void dmapApplyGestures(f32 drawW, f32 midX, f32 midY) {
         // zoomBefore -> s_dmapZoom shrinks the cm per canvas px by that ratio.
         f32 fx = 0.0f;
         f32 fy = 0.0f;
-        if (takeZoomFocus(&fx, &fy) && s_dmapCmPerTexel > 0.0f && drawW > 0.0f &&
-            zoomBefore != s_dmapZoom)
-        {
-            const f32 perPxBefore = s_dmapCmPerTexel * (f32)DMAP_TEX_SIZE / drawW;
+        if (takeZoomFocus(&fx, &fy) && zoomBefore != s_dmapZoom) {
+            const f32 perPxBefore = s_dmapView.cmPerPx;
             const f32 perPxAfter = perPxBefore * zoomBefore / s_dmapZoom;
-            s_dmapOffX += (fx - midX) * mapXSign() * (perPxBefore - perPxAfter);
-            s_dmapOffZ += (fy - midY) * (perPxBefore - perPxAfter);
+            s_dmapOffX +=
+                dsc::mapview::zoom_shift(fx - midX, perPxBefore, perPxAfter) * mapXSign();
+            s_dmapOffZ += dsc::mapview::zoom_shift(fy - midY, perPxBefore, perPxAfter);
         }
         // Manual zoom = free look, like a drag.
         s_dmapFollow = false;
     }
-    if ((s_mapPanX != 0.0f || s_mapPanY != 0.0f) && s_dmapCmPerTexel > 0.0f && drawW > 0.0f) {
-        const f32 worldPerPx = s_dmapCmPerTexel * (f32)DMAP_TEX_SIZE / drawW;
+    if (s_mapPanX != 0.0f || s_mapPanY != 0.0f) {
+        const f32 worldPerPx = s_dmapView.cmPerPx;
         s_dmapOffX -= s_mapPanX * worldPerPx * mapXSign();
         s_dmapOffZ -= s_mapPanY * worldPerPx;
         // Manual drag = free look: stop following the stay room.
@@ -642,7 +620,6 @@ void drawTrackerChecks(Project project, int floor) {
 }
 
 void dmapDrawOverlays(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor) {
-    const f32 pxPerTexel = drawW / (f32)DMAP_TEX_SIZE;
     const f32 mapCx = bx + drawW * 0.5f;
     const f32 mapCy = by + drawH * 0.5f;
     // A marker whose position falls outside the rendered floor is not drawn,
@@ -652,13 +629,14 @@ void dmapDrawOverlays(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor) {
     const auto onMap = [&](f32 px, f32 py) {
         return px >= bx && px <= bx + drawW && py >= by && py <= by + drawH;
     };
-    if (s_dmapCmPerTexel > 0.0f) {
+    if (s_dmapView.cmPerPx > 0.0f) {
         // Floor icons (chests, boss, entrance, warps, ...), gathered with
         // the pause map's visibility policy.
         for (int i = 0; i < s_dmapIconCount; i++) {
             const DmapIcon& ic = s_dmapIcons[i];
-            const f32 ix = mapCx + (ic.x - s_dmapViewCx) * mapXSign() / s_dmapCmPerTexel * pxPerTexel;
-            const f32 iy = mapCy + (ic.z - s_dmapViewCz) / s_dmapCmPerTexel * pxPerTexel;
+            f32 ix = 0.0f;
+            f32 iy = 0.0f;
+            projectOnMap(s_dmapView, mapCx, mapCy, drawW, drawH, ic.x, ic.z, &ix, &iy);
             if (!onMap(ix, iy)) {
                 continue;
             }
@@ -678,8 +656,7 @@ void dmapDrawOverlays(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor) {
         // Randomizer checks on the floor being shown (under the player arrow).
         drawTrackerChecks(
             [&](f32 x, f32 z, f32* o_x, f32* o_y) {
-                *o_x = mapCx + (x - s_dmapViewCx) * mapXSign() / s_dmapCmPerTexel * pxPerTexel;
-                *o_y = mapCy + (z - s_dmapViewCz) / s_dmapCmPerTexel * pxPerTexel;
+                projectOnMap(s_dmapView, mapCx, mapCy, drawW, drawH, x, z, o_x, o_y);
                 return onMap(*o_x, *o_y);
             },
             s_dmapViewFloor);
@@ -698,8 +675,9 @@ void dmapDrawOverlays(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor) {
             if (mapXSign() < 0.0f) {
                 rotY = -rotY;
             }
-            const f32 ax = mapCx + (pos.x - s_dmapViewCx) * mapXSign() / s_dmapCmPerTexel * pxPerTexel;
-            const f32 ay = mapCy + (pos.z - s_dmapViewCz) / s_dmapCmPerTexel * pxPerTexel;
+            f32 ax = 0.0f;
+            f32 ay = 0.0f;
+            projectOnMap(s_dmapView, mapCx, mapCy, drawW, drawH, pos.x, pos.z, &ax, &ay);
             // Panned off Link, it disappears rather than sitting on the border
             // pretending he is there.
             if (onMap(ax, ay)) {
@@ -714,10 +692,10 @@ void dmapDrawOverlays(f32 bx, f32 by, f32 drawW, f32 drawH, int playerFloor) {
     }
 }
 
-// Whole-floor dungeon view: contain-fit blit of the companion's live
+// Whole-floor dungeon view: the companion's live, window-filling
 // dungeon-map render (multiscreen_dmap.cpp) plus gestures, overlay icons and
 // the realtime player arrow. Returns false when the view is not available
-// so the caller falls through to the minimap.
+// so the caller shows a placeholder.
 bool drawDungeonMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     if (s_dmapSeenGen != s_dmapGen) {
         s_dmapSeenGen = s_dmapGen;
@@ -741,28 +719,14 @@ bool drawDungeonMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     const int playerFloor = dMapInfo_c::getNowStayFloorNoDecisionFlg()
         ? dMapInfo_c::getNowStayFloorNo() : DMAP_FLOOR_FOLLOW;
 
-    const f32 bx0 = x0 + 2.0f;
-    const f32 availW = x1 - bx0;
-    const f32 availH = y1 - y0;
-    const f32 texW = (f32)(u16)timg->width;
-    const f32 texH = (f32)(u16)timg->height;
-    // Contain-fit: the render window (whole floor at zoom 1) stays visible.
-    const f32 fit = availW / texW < availH / texH ? availW / texW : availH / texH;
-    const f32 drawW = texW * fit;
-    const f32 drawH = texH * fit;
-    const f32 bx = bx0 + (availW - drawW) * 0.5f;
-    // Functional: top-aligned, not centred — it has no name plate, so the map
-    // is the only thing in the window and centring would leave dead space
-    // along the top. Cinematic keeps the centred layout its top-left name
-    // plate was designed over.
-    const f32 by = dusk::dualscreen::mainHudRestored()
-        ? y0 : y0 + (availH - drawH) * 0.5f;
+    // The render has the map window's shape (dmapUpdate), so it fills it.
+    const f32 bx = x0;
+    const f32 by = y0;
+    const f32 drawW = x1 - x0;
+    const f32 drawH = y1 - y0;
 
-    dmapApplyGestures(drawW, bx + drawW * 0.5f, by + drawH * 0.5f);
+    dmapApplyGestures(bx + drawW * 0.5f, by + drawH * 0.5f);
 
-    // Scissor the MAP RECT, not the whole available area: the contain-fitted
-    // square texture leaves empty bands in a non-square window, and overlays
-    // drawn there would look like markers floating off the map.
     setWinScissor(bx, by, bx + drawW, by + drawH);
     s_dmapPic->setAlpha(mulDrawAlpha(0xFF));
     s_dmapPic->draw(bx, by, drawW, drawH, false, false, false);
@@ -1286,30 +1250,17 @@ void drawMapPlaceholder(f32 x0, f32 y0, f32 x1, f32 y1, const char* caption) {
     drawTextCentered(mcx, mcy - 60.0f, 17.0f, TEXT_DIM, caption);
 }
 
-// Player-centered minimap view (non-dungeon stages; dungeons always use
-// the floor map instead).
-void drawMiniMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
-    dMeterMap_c* meterMap = dMeter2Info_getMeterMapClass();
-    dMap_c* map = meterMap != NULL ? ga::cast(meterMap)->getDMap() : NULL;
-    ResTIMG* timg = (map != NULL && map->isDraw()) ? map->getResTIMGPointer() : NULL;
-    // On a stage change the old map render-texture is freed (and the new one
-    // may reuse the same address): invalidate the cache so we neither draw
-    // garbage nor skip the re-upload.
+// Area map (non-dungeon stages; dungeons always use the floor map instead): the companion's own
+// render (multiscreen_areamap.cpp), which has the map window's shape and so fills it.
+void drawAreaMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
+    const ResTIMG* timg = areaMapTimg();
     const char* stage = dComIfGp_getStartStageName();
     if (strncmp(stage, s_mapStage, sizeof(s_mapStage) - 1) != 0) {
         strncpy(s_mapStage, stage, sizeof(s_mapStage) - 1);
         s_mapStage[sizeof(s_mapStage) - 1] = '\0';
-        s_lastMapTimg = NULL;
         s_mapAbsentFrames = 0;
-        // The world offset is in the old stage's coordinates.
-        s_mapViewOffX = 0.0f;
-        s_mapViewOffZ = 0.0f;
     }
-    // A live, valid map texture is required every frame: the render-texture
-    // is freed on stage/room transitions and a cached pointer would show
-    // garbage from the reused heap.
     if (!isSaneTimg(timg)) {
-        s_lastMapTimg = NULL;  // force re-upload when it comes back
         // Nothing consumes the gestures this frame — drop them so they
         // don't burst into the view once the map appears.
         s_mapPanX = 0.0f;
@@ -1322,7 +1273,7 @@ void drawMiniMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         // load forever. During real loads stagInfo is NULL, which also resets
         // the grace counter for the next stage.
         const bool stageUp =
-            meterMap != NULL && dComIfGp_getStage()->getStagInfo() != NULL;
+            dMeter2Info_getMeterMapClass() != NULL && dComIfGp_getStage()->getStagInfo() != NULL;
         if (!stageUp) {
             s_mapAbsentFrames = 0;
         } else if (s_mapAbsentFrames <= NO_MAP_GRACE_FRAMES) {
@@ -1334,94 +1285,27 @@ void drawMiniMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
         return;
     }
     s_mapAbsentFrames = 0;
-    s_lastMapW = (f32)(u16)timg->width;
-    s_lastMapH = (f32)(u16)timg->height;
     if (s_mapPic == NULL) {
         s_mapPic = createPicture(timg);
-    } else if (timg != s_lastMapTimg) {
-        s_mapPic->changeTexture(timg, 0);
-        s_lastMapTimg = timg;
     }
     if (s_mapPic == NULL || s_mapPic->getTexture(0) == NULL) {
         return;
     }
-    const f32 availW = x1 - x0;
-    const f32 availH = y1 - y0;
-    // Use cached dimensions when the live timg is unavailable (stage transition).
-    const f32 texW = (timg != NULL && timg->width != 0) ? (f32)(u16)timg->width : s_lastMapW;
-    const f32 texH = (timg != NULL && timg->height != 0) ? (f32)(u16)timg->height : s_lastMapH;
+    const f32 drawW = x1 - x0;
+    const f32 drawH = y1 - y0;
+    const f32 midX = (x0 + x1) * 0.5f;
+    const f32 midY = (y0 + y1) * 0.5f;
+    areaMapApplyGestures(midX, midY);
 
-    // Gesture view: consume the accumulated pinch delta, clamp the zoom,
-    // and clamp the pan so the map can't be dragged out of the window.
-    const int pinchMilli = s_mapPinchDeltaMilli.exchange(0);
-    const f32 zoomBefore = s_mapZoom;
-    f32 focusX = 0.0f;
-    f32 focusY = 0.0f;
-    bool haveFocus = false;
-    if (pinchMilli != 0) {
-        s_mapZoom *= 1.0f + (f32)pinchMilli / 1000.0f;
-        if (s_mapZoom < 0.34f) {
-            s_mapZoom = 0.34f;
-        } else if (s_mapZoom > 3.0f) {
-            s_mapZoom = 3.0f;
-        }
-        haveFocus = takeZoomFocus(&focusX, &focusY);
-    }
-    // Zoom-in magnifies the texture; zoom-out widens the renderer's world
-    // window instead (mapViewAdjust multiplies its cm-per-texel), so the
-    // texture keeps filling the map area while covering up to ~3x the world.
-    const f32 zoomIn = s_mapZoom > 1.0f ? s_mapZoom : 1.0f;
-    s_mapRenderScale = s_mapZoom < 1.0f ? 1.0f / s_mapZoom : 1.0f;
-    // Cover-fit: the roughly square render fills the window's width too, so panning never
-    // shows the texture's hard left and right edges. The crop at top and bottom costs nothing:
-    // panning re-centres the render, so every part of the map stays reachable.
-    const f32 fitScale = availW / texW > availH / texH ? availW / texW : availH / texH;
-    const f32 scale = fitScale * zoomIn;
-    const f32 drawW = texW * scale;
-    const f32 drawH = texH * scale;
-
-    // Zoom about the gesture's point: the world under it stays under it. Pixels per world cm
-    // is proportional to the zoom (zoom-in magnifies, zoom-out widens the window), so the
-    // render centre moves by what the point's offset from the window centre covers before and
-    // after.
-    if (haveFocus && zoomBefore != s_mapZoom && map->getTexelPerCm() > 0.0f) {
-        const f32 worldW =
-            (f32)ga::cast(map)->getTexSizeX() / map->getTexelPerCm() * s_mapRenderScale;
-        const f32 worldH = (f32)map->getTexSizeY() / map->getTexelPerCm() * s_mapRenderScale;
-        if (worldW > 0.0f && worldH > 0.0f) {
-            const f32 ppcX = drawW / worldW;  // after the zoom
-            const f32 ppcZ = drawH / worldH;
-            const f32 k = 1.0f - zoomBefore / s_mapZoom;
-            s_mapViewOffX += (focusX - (x0 + availW * 0.5f)) * mapXSign() / ppcX * k;
-            s_mapViewOffZ += (focusY - (y0 + availH * 0.5f)) / ppcZ * k;
-        }
-    }
-    miniMapApplyPan(map, drawW, drawH);
-
-    setWinScissor(x0, y0, x0 + availW, y0 + availH);
+    setWinScissor(x0, y0, x1, y1);
     s_mapPic->setAlpha(mulDrawAlpha(0xFF));
-    s_mapPic->draw(x0 + (availW - drawW) * 0.5f,
-        y0 + (availH - drawH) * 0.5f, drawW, drawH, false, false, false);
-    // Randomizer checks: the texture spans getTexSize / getTexelPerCm x the render scale around
-    // the render centre (the map's centre plus the view offset, see miniMapApplyPan).
-    {
-        const f32 worldW =
-            (f32)ga::cast(map)->getTexSizeX() / map->getTexelPerCm() * s_mapRenderScale;
-        const f32 worldH = (f32)map->getTexSizeY() / map->getTexelPerCm() * s_mapRenderScale;
-        const f32 centreX = map->mCenterX + s_mapViewOffX;
-        const f32 centreZ = map->mCenterZ + s_mapViewOffZ;
-        const f32 midX = x0 + availW * 0.5f;
-        const f32 midY = y0 + availH * 0.5f;
-        if (worldW > 0.0f && worldH > 0.0f) {
-            drawTrackerChecks(
-                [&](f32 x, f32 z, f32* o_x, f32* o_y) {
-                    *o_x = midX + (x - centreX) * mapXSign() * drawW / worldW;
-                    *o_y = midY + (z - centreZ) * drawH / worldH;
-                    return *o_x >= x0 && *o_x <= x0 + availW && *o_y >= y0 && *o_y <= y0 + availH;
-                },
-                INT32_MIN);
-        }
-    }
+    s_mapPic->draw(x0, y0, drawW, drawH, false, false, false);
+    drawTrackerChecks(
+        [&](f32 x, f32 z, f32* o_x, f32* o_y) {
+            projectOnMap(s_areaView, midX, midY, drawW, drawH, x, z, o_x, o_y);
+            return *o_x >= x0 && *o_x <= x1 && *o_y >= y0 && *o_y <= y1;
+        },
+        INT32_MIN);
     applyWinClip();
     dComIfGp_getCurrentGrafPort()->setup2D();
 
@@ -2142,8 +2026,14 @@ void drawWorldToggle(f32 x1, f32 y0) {
 }  // namespace
 
 void drawMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
+    // Not while the page grows in or out: the rect is not the window's then, and the renders
+    // would be resized every frame.
+    if (!s_pageSliding) {
+        s_mapWindowW = x1 - x0;
+        s_mapWindowH = y1 - y0;
+    }
 
-    // In dungeons the live floor map replaces the minimap crop.
+    // In dungeons the live floor map replaces the area map.
     if (s_dmapAvailable) {
         s_mapWorldToggleRect[2] = s_mapWorldToggleRect[0];  // the world map is a field view
         if (drawDungeonMapContent(x0, y0, x1, y1)) {
@@ -2174,7 +2064,7 @@ void drawMapContent(f32 x0, f32 y0, f32 x1, f32 y1) {
     if (s_mapWorldView) {
         drawWorldMapContent(x0, y0, x1, y1);
     } else {
-        drawMiniMapContent(x0, y0, x1, y1);
+        drawAreaMapContent(x0, y0, x1, y1);
     }
     drawWorldToggle(x1, y0);
     // Jr. lives out here: once Sr. has warped the player out of a dungeon the
@@ -2321,6 +2211,13 @@ void invalidateDmapPicture() {
         s_dmapPic = NULL;
     }
     s_lastDmapTimg = NULL;
+}
+
+void invalidateAreaMapPicture() {
+    if (s_mapPic != NULL) {
+        JKR_DELETE(s_mapPic);
+        s_mapPic = NULL;
+    }
 }
 
 }  // namespace dusk::companion

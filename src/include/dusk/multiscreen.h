@@ -91,16 +91,13 @@ bool warpTogglePressed();
 // other seStart. Both ends run on the game thread. Overflow drops extra cues.
 void flushQueuedSounds();
 
-// View adjustment for the live minimap render while the MAP page is
-// panned or zoomed out: world-space center offset (cm) plus a cm-per-texel
-// multiplier (> 1 widens the render window = zoom out). Returns true only
-// when the dual-screen HUD is active and the view has been moved; the map
-// renderer (dMap_c::_draw) applies it to the render window.
-bool mapViewAdjust(float* o_x, float* o_z, float* o_texelScale);
+// Pixel size of a companion map render whose logical size is w x h; false when the size is not one
+// of the companion's (it belongs to one of the game's own maps).
+bool mapRenderPixels(unsigned short w, unsigned short h, unsigned short* o_w, unsigned short* o_h);
 
-// Drive the companion's live dungeon-map render (game thread, once per
-// frame from the meter draw pass). Self-gated: no-op outside dungeons or
-// when the dual-screen HUD is off.
+// Drive the companion's own map renders, area map or dungeon floor (game
+// thread, once per frame from the meter draw pass). Self-gated: no-op when
+// the dual-screen HUD is off.
 void dmapUpdate();
 
 // Report the device battery level (0-100; negative = unknown/no battery).

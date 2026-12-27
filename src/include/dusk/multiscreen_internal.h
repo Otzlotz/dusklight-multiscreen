@@ -30,6 +30,7 @@
 #include "d/d_meter2_info.h"
 #include "d/d_save.h"
 #include "dusk/multiscreen_display.h"
+#include "../../map_view.hpp"
 
 class J2DPicture;
 class J2DPane;
@@ -699,12 +700,10 @@ void drawListScrollHint(f32 x1, f32 y0, f32 y1, f32 scroll, f32 maxScroll, f32 v
 // Android UI thread in milli-units ((factor-1)*1000, additive); the map
 // draw consumes it. s_mapPanX/Y accumulate raw canvas-pixel drag deltas
 // from the touch code; the map draw converts them into the world-space
-// view offset s_mapViewOffX/Z (cm) that steers the live map render (see
-// dMap_c::_draw via mapViewWorldOffset), then zeroes them. All f32 state
-// is game-thread only.
-// Zoom > 1 magnifies the texture; zoom < 1 is a real render zoom-out:
-// s_mapRenderScale (= 1/zoom) widens the renderer's window via
-// mapViewAdjust so the texture covers more world.
+// view offset s_mapViewOffX/Z (cm), then zeroes them. Offset and s_mapZoom
+// are relative to the home view (the current room fitted to the window)
+// and steer the companion's own map render (multiscreen_areamap.cpp).
+// All f32 state is game-thread only.
 extern std::atomic<int> s_mapPinchDeltaMilli;
 // Where on the canvas (px) the last zoom gesture happened, so the map zooms about that point
 // instead of its centre. Negative = none (zoom buttons: the centre). Set before the matching
@@ -718,7 +717,6 @@ bool takeZoomFocus(f32* o_x, f32* o_y);
 extern std::atomic<int> s_wheelNotchMilli;
 extern std::atomic<uint32_t> s_wheelPos;
 extern f32 s_mapZoom;
-extern f32 s_mapRenderScale;
 extern f32 s_mapPanX;
 extern f32 s_mapPanY;
 extern f32 s_mapViewOffX;
@@ -759,14 +757,44 @@ extern f32 s_worldTapX;
 extern f32 s_worldTapY;
 extern f32 s_mapWorldToggleRect[4];
 
+// The map window in canvas units, published by the page draw. The companion's map renders take
+// this shape, so they fill it. 0 until the MAP page has been drawn once.
+extern f32 s_mapWindowW;
+extern f32 s_mapWindowH;
+
+// What a map render shows: world centre, scale (cm per canvas unit) and the window size it was
+// made for.
+struct MapRenderView {
+    f32 cx;
+    f32 cz;
+    f32 cmPerPx;
+    f32 w;
+    f32 h;
+};
+
+// Area map (multiscreen_areamap.cpp): the companion's own render of the field area, independent
+// of the game's minimap. s_areaReady = the picture (areaMapTimg, NULL when there is none) shows
+// s_areaView. s_areaFit is the home view's cm per canvas unit, s_areaMinZoom the zoom at which
+// the whole stage is visible.
+extern bool s_areaReady;
+extern MapRenderView s_areaView;
+extern f32 s_areaFit;
+extern f32 s_areaMinZoom;
+const ResTIMG* areaMapTimg();
+const dsc::mapview::TexSize& areaMapSize();
+void areaMapUpdate(dMap_c* map);
+// Drop the page's picture before its texture changes size or dies.
+void invalidateAreaMapPicture();
+const dsc::mapview::TexSize& dmapSize();
+
 // Dungeon-map view (multiscreen_dmap.cpp): live full-floor render of the
 // pause-menu dungeon map during gameplay (it fully replaces the minimap in
 // dungeons). s_dmapAvailable = in a dungeon with map-path data;
 // s_dmapReady = the renderer is alive and its texture holds the view
-// published in s_dmapView*.
-// dmapTimg() returns the render target's ResTIMG (NULL when not created).
-// The render target is DMAP_TEX_SIZE logical texels square — all world <->
-// canvas math uses this, NOT the timg's (resolution-boosted) pixel size.
+// published in s_dmapView.
+// dmapTimg() returns the render target's ResTIMG (NULL when not rendered).
+// The render target is DMAP_TEX_SIZE logical texels tall and as wide as the
+// map window's shape asks for.
 constexpr int DMAP_TEX_SIZE = 448;
 const ResTIMG* dmapTimg();
 // Bumped whenever the dungeon renderer (and its ResTIMG) is destroyed, so
@@ -783,9 +811,7 @@ const ResTIMG* dmapFloorFaceTimgSharp(bool i_wolf);
 const ResTIMG* dmapFloorBossMarkTimg();
 extern bool s_dmapAvailable;
 extern bool s_dmapReady;
-extern f32 s_dmapViewCx;
-extern f32 s_dmapViewCz;
-extern f32 s_dmapCmPerTexel;
+extern MapRenderView s_dmapView;
 extern int s_dmapViewFloor;
 
 // Dungeon-view gestures/state (the floor map fully replaces the minimap in

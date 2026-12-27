@@ -113,11 +113,6 @@ struct dMeterMapAccess : dMeterMap_c {
     dMap_c* getDMap() { return mMap; }
 };
 
-struct dMapAccess : dMap_c {
-    u16 getTexSizeX() const { return mTexSizeX; }
-    f32 getCenterX() const { return mCenterX; }
-};
-
 struct J2DPictureAccess : J2DPicture {
     u32 getCornerColorRaw(int i_no) const { return mCornerColor[i_no]; }
 };
@@ -145,7 +140,6 @@ inline dMenuCollect2DAccess* cast(dMenu_Collect2D_c* p) {
 }
 inline dMeter2Access* cast(dMeter2_c* p) { return static_cast<dMeter2Access*>(p); }
 inline dMeterMapAccess* cast(dMeterMap_c* p) { return static_cast<dMeterMapAccess*>(p); }
-inline dMapAccess* cast(dMap_c* p) { return static_cast<dMapAccess*>(p); }
 inline J2DPictureAccess* cast(J2DPicture* p) { return static_cast<J2DPictureAccess*>(p); }
 inline daAlinkAccess* cast(daAlink_c* p) { return static_cast<daAlinkAccess*>(p); }
 
