@@ -1,5 +1,5 @@
 #include "config.hpp"
-#include "desktop_window.hpp"
+#include "screen.hpp"
 
 #include "dusk/multiscreen_display.h"
 #include "tracker/tracker_client.hpp"
@@ -124,8 +124,9 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
     if (r != MOD_OK) {
         return r;
     }
-    // Desktop: no device vibrator; the second screen is a window on another monitor.
-    r = dsc::desktop::add_panel_controls(panel);
+    // Desktop: no device vibrator; the second screen is a window on another monitor or a
+    // Touchveil touch app.
+    r = dsc::screen::add_panel_controls(panel);
     if (r != MOD_OK) {
         return r;
     }

@@ -3,5 +3,5 @@
   "name": "Dusklight Multiscreen",
   "version": "0.1.3",
   "author": "Otzlotz (based on the Dual Screen Companion by igawa6 and SiggeMcKvack)",
-  "description": "Second-screen dashboard for desktop: HUD, map (area and world), items, quest and collection pages, randomizer checks, in a window for a second monitor on Windows, macOS and Linux. A desktop continuation of the Dual Screen Companion (Android) by igawa6 and SiggeMcKvack."
+  "description": "Second-screen dashboard for desktop: HUD, map (area and world), items, quest and collection pages, randomizer checks, in a window for a second monitor on Windows, macOS and Linux, or as a Touchveil touch app on a Linux touchscreen. A desktop continuation of the Dual Screen Companion (Android) by igawa6 and SiggeMcKvack."
 }

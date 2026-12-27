@@ -66,6 +66,10 @@ add_executable(desktop_host
         main.cpp
         host_services.cpp
         # The mod's own sources, unchanged:
+        ${_root}/src/screen.cpp
+        ${_root}/src/touchveil/touchveil_lib.cpp
+        ${_root}/src/touchveil/touchveil_screen.cpp
+        ${_root}/src/touchveil/frame_readback.cpp
         ${_root}/src/desktop_window.cpp
         ${_root}/src/desktop_mouse.cpp
         ${_root}/src/present.cpp
@@ -83,6 +87,7 @@ target_include_directories(desktop_host PRIVATE
         "${_root}/src/include"
         "${DUSK_DIR}/sdk/include")
 # What add_mod(... FEATURES fmt webgpu) defines for a mod.
-target_compile_definitions(desktop_host PRIVATE DUSK_MOD_FEATURE_FMT=1 DUSK_MOD_FEATURE_WEBGPU=1)
+target_compile_definitions(desktop_host PRIVATE DUSK_MOD_FEATURE_FMT=1 DUSK_MOD_FEATURE_WEBGPU=1
+        DSC_TOUCHVEIL=1)
 target_link_libraries(desktop_host PRIVATE SDL3::SDL3 dawn::webgpu_dawn fmt::fmt-header-only
-        nlohmann_json::nlohmann_json)
+        nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})

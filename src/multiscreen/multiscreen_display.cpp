@@ -17,7 +17,7 @@
 #include "m_Do/m_Do_mtx.h"
 
 #include "../canvas_layout.hpp"
-#include "../present.hpp"
+#include "../screen.hpp"
 #include "mods/service.hpp"
 #include "mods/svc/gfx.h"
 
@@ -123,7 +123,7 @@ void setLastView(WGPUTextureView view, uint32_t w, uint32_t h) {
 }
 
 void presentLast() {
-    dsc::present::push_frame(s_lastView, s_lastW, s_lastH, s_dim);
+    dsc::screen::push_frame(s_lastView, s_lastW, s_lastH, s_dim);
 }
 
 }  // namespace

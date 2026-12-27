@@ -659,6 +659,81 @@ ModResult gfx_push_present(
     return MOD_OK;
 }
 
+// Compute tasks (GfxService::push_compute): Dusklight records them on the frame encoder between
+// two render passes; here they get an encoder of their own, submitted before the present targets
+// each frame, which keeps the order the mod relies on (one frame's tasks are submitted before
+// the next frame's run).
+struct ComputeType {
+    GfxComputeFn callback = nullptr;
+    void* userData = nullptr;
+};
+struct ComputeTask {
+    GfxComputeTypeHandle type = 0;
+    unsigned char payload[GFX_INLINE_DRAW_PAYLOAD_SIZE] = {};
+    size_t payloadSize = 0;
+};
+std::map<GfxComputeTypeHandle, ComputeType> s_computeTypes;
+std::vector<ComputeTask> s_computeTasks;
+GfxComputeTypeHandle s_nextComputeType = 1;
+
+ModResult gfx_register_compute_type(
+    ModContext*, const GfxComputeTypeDesc* desc, GfxComputeTypeHandle* out) {
+    if (desc == nullptr || desc->callback == nullptr || out == nullptr) {
+        return MOD_INVALID_ARGUMENT;
+    }
+    const GfxComputeTypeHandle handle = s_nextComputeType++;
+    s_computeTypes[handle] = ComputeType{desc->callback, desc->user_data};
+    *out = handle;
+    return MOD_OK;
+}
+
+ModResult gfx_unregister_compute_type(ModContext*, GfxComputeTypeHandle handle) {
+    if (s_computeTypes.erase(handle) == 0) {
+        return MOD_INVALID_ARGUMENT;
+    }
+    std::erase_if(s_computeTasks, [handle](const ComputeTask& t) { return t.type == handle; });
+    return MOD_OK;
+}
+
+ModResult gfx_push_compute(
+    ModContext*, GfxComputeTypeHandle handle, const void* payload, size_t size) {
+    if (s_computeTypes.find(handle) == s_computeTypes.end() ||
+        size > GFX_INLINE_DRAW_PAYLOAD_SIZE || (size > 0 && payload == nullptr))
+    {
+        return MOD_INVALID_ARGUMENT;
+    }
+    ComputeTask task;
+    task.type = handle;
+    if (size != 0) {
+        std::memcpy(task.payload, payload, size);
+    }
+    task.payloadSize = size;
+    s_computeTasks.push_back(task);
+    return MOD_OK;
+}
+
+void run_compute_tasks() {
+    if (s_computeTasks.empty()) {
+        return;
+    }
+    WGPUCommandEncoderDescriptor encoderDesc = WGPU_COMMAND_ENCODER_DESCRIPTOR_INIT;
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(s_gpu.device, &encoderDesc);
+    const GfxComputeContext context{sizeof(GfxComputeContext), s_gpu.device, s_gpu.queue, encoder,
+        nullptr, nullptr, nullptr, nullptr};
+    for (const ComputeTask& task : s_computeTasks) {
+        const auto it = s_computeTypes.find(task.type);
+        if (it != s_computeTypes.end()) {
+            it->second.callback(
+                mod_ctx, &context, task.payload, task.payloadSize, it->second.userData);
+        }
+    }
+    s_computeTasks.clear();
+    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, nullptr);
+    wgpuQueueSubmit(s_gpu.queue, 1, &commands);
+    wgpuCommandBufferRelease(commands);
+    wgpuCommandEncoderRelease(encoder);
+}
+
 bool configure(PresentTarget& target, uint32_t width, uint32_t height) {
     WGPUSurfaceCapabilities caps = WGPU_SURFACE_CAPABILITIES_INIT;
     if (wgpuSurfaceGetCapabilities(target.surface, s_gpu.adapter, &caps) != WGPUStatus_Success ||
@@ -817,6 +892,9 @@ void install_services(const Gpu& gpu, const std::filesystem::path& configFile) {
     gfx.register_window_present_target = gfx_register_window_present_target;
     gfx.unregister_present_target = gfx_unregister_present_target;
     gfx.push_present = gfx_push_present;
+    gfx.register_compute_type = gfx_register_compute_type;
+    gfx.unregister_compute_type = gfx_unregister_compute_type;
+    gfx.push_compute = gfx_push_compute;
 
     static UiService ui{};
     ui.header = SERVICE_HEADER(UiService, UI_SERVICE_MAJOR, UI_SERVICE_MINOR);
@@ -942,6 +1020,7 @@ bool pump_events() {
 }
 
 void run_present_tasks() {
+    run_compute_tasks();
     for (auto& [handle, target] : s_targets) {
         if (!target.pending || target.failed) {
             continue;
@@ -993,6 +1072,11 @@ void run_present_tasks() {
 }
 
 void shutdown_services() {
+    if (!s_computeTypes.empty()) {
+        std::printf("[host] mod left a compute type registered\n");
+        ++g_hostErrors;
+        s_computeTypes.clear();
+    }
     while (!s_targets.empty()) {
         std::printf("[host] mod left a present target registered\n");
         ++g_hostErrors;

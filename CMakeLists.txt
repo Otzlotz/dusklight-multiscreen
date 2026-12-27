@@ -21,7 +21,31 @@ if (IOS OR ANDROID)
     return()
 endif ()
 
-set(_platform_sources src/desktop_window.cpp src/desktop_mouse.cpp)
+set(_platform_sources src/screen.cpp src/desktop_window.cpp src/desktop_mouse.cpp)
+
+# Linux: the second screen can also be a Touchveil touch app (src/touchveil, src/screen.hpp).
+# libtouchveil is loaded at run time, so the mod builds and runs without it. To ship it inside
+# the .dusk, point DSC_TOUCHVEIL_LIBRARY at a built libtouchveil.so (from touchveil-ai:
+# `cargo build -p touchveil-sdk --release`, target/release/libtouchveil.so).
+set(_touchveil_supported OFF)
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(_touchveil_supported ON)
+endif ()
+option(DSC_TOUCHVEIL "Touchveil touch app output (Linux)" ${_touchveil_supported})
+set(DSC_TOUCHVEIL_LIBRARY "" CACHE FILEPATH "libtouchveil.so to package with the mod (optional)")
+set(_runtime_libraries)
+if (DSC_TOUCHVEIL)
+    list(APPEND _platform_sources
+        src/touchveil/touchveil_lib.cpp
+        src/touchveil/touchveil_screen.cpp
+        src/touchveil/frame_readback.cpp)
+    if (DSC_TOUCHVEIL_LIBRARY)
+        if (NOT EXISTS "${DSC_TOUCHVEIL_LIBRARY}")
+            message(FATAL_ERROR "DSC_TOUCHVEIL_LIBRARY does not exist: ${DSC_TOUCHVEIL_LIBRARY}")
+        endif ()
+        list(APPEND _runtime_libraries RUNTIME_LIBRARIES "${DSC_TOUCHVEIL_LIBRARY}")
+    endif ()
+endif ()
 
 # The mod catalogue requires the native metadata (abi, service imports/exports) in mod.json.
 # symgen reads it from the built library and merges it into a generated copy of mod.json that
@@ -67,6 +91,7 @@ add_mod(com.otzlotz.dusklight_multiscreen
         ${_platform_sources}
     MOD_JSON "${_mod_json_generated}"
     RES_DIR  res
+    ${_runtime_libraries}
 )
 add_custom_command(
     OUTPUT "${_mod_json_generated}"
@@ -77,6 +102,10 @@ add_custom_command(
     COMMENT "dusklight_multiscreen: merging native metadata into mod.json"
     VERBATIM)
 target_include_directories(com.otzlotz.dusklight_multiscreen PRIVATE src/include)
+if (DSC_TOUCHVEIL)
+    target_compile_definitions(com.otzlotz.dusklight_multiscreen PRIVATE DSC_TOUCHVEIL=1)
+    target_link_libraries(com.otzlotz.dusklight_multiscreen PRIVATE ${CMAKE_DL_LIBS})
+endif ()
 
 # The guide store's index is JSON (header-only nlohmann_json, same version Dusklight uses).
 if (NOT TARGET nlohmann_json::nlohmann_json)

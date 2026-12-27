@@ -10,6 +10,8 @@ the mod's desktop code anyway, against the real libraries:
 | `src/present.cpp` | blitting the companion canvas into the window | real Dawn (WebGPU), Vulkan via lavapipe |
 | `src/desktop_mouse.cpp` | mouse → touch, wheel → zoom, via an SDL event watch | real X11 input from xdotool |
 
+| `src/screen.cpp`, `src/touchveil/*` | the output choice; the Touchveil touch app (GPU readback, libtouchveil, fingers) | real Dawn compute, real libtouchveil and PipeWire (`touchveil_test.py`) |
+
 The services those files call are implemented in `host_services.cpp` the way Dusklight
 implements them (v2.0.1, `src/dusk/mods/svc/window.cpp` and `gfx.cpp`): `WindowService` is a thin
 layer over SDL3, a present target is a Dawn surface configured to the window's pixel size, and
@@ -60,6 +62,20 @@ python3 tests/desktop_host/selftest.py build-host/desktop_host --screenshots sho
 11. no WebGPU errors, and the mod leaves no window or present target behind
 
 `--screenshots DIR` saves the screen after each step; `--keep` keeps the logs.
+
+## Testing the Touchveil output
+
+`touchveil_test.py` runs the same host with the Touchveil output and plays Touchveil around it:
+a private PipeWire and WirePlumber, a stand-in for Touchveil's daemon socket (so *Auto* picks
+Touchveil), GStreamer's `pipewiresrc` to look at the picture, and the touch socket the mod
+listens on, where it sends what Touchveil sends (`hello`, `shown`, `down`/`move`/`up`, `cancel`,
+`hidden`). `GfxService::push_compute` is implemented here as in Dusklight (the task gets an
+encoder that is submitted before the frame's presents).
+
+```sh
+sudo apt-get install pipewire wireplumber gstreamer1.0-pipewire gstreamer1.0-tools dbus
+python3 tests/desktop_host/touchveil_test.py build-host/desktop_host path/to/libtouchveil.so
+```
 
 ## Running it by hand
 

@@ -108,11 +108,62 @@ appears, it shows the dashboard (not a flat colour), a click on the tab row chan
 mouse bridge resolved SDL from the symbol manifest. Screenshots and Dusklight's log are kept.
 Linux/X11; on Windows or macOS check the same points by hand.
 
-Host-side unit tests (the guide converter) run without any of that:
+The Touchveil output has a test of its own on the same host:
+[`tests/desktop_host/touchveil_test.py`](tests/desktop_host/touchveil_test.py) plays Touchveil's
+part (a private PipeWire, the touch socket, a stand-in for Touchveil's socket) and checks the
+picture that arrives, taps, drags, pinches, shown/hidden, a new picture size and switching back
+to the window. It needs a built `libtouchveil.so`:
+
+```sh
+python3 tests/desktop_host/touchveil_test.py build-host/desktop_host path/to/libtouchveil.so
+```
+
+Host-side unit tests (the guide converter, the finger gestures) run without any of that:
 
 ```sh
 cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir build-tests
 ```
+
+## Touchveil (Linux)
+
+On Linux the second screen can also be a **[Touchveil](https://github.com/Otzlotz/touchveil-ai)
+touch app** instead of a window: Touchveil (a touch manager for Hyprland) shows the dashboard
+fullscreen on its touchscreen and hands every finger on it to the mod, multitouch included. It
+lists the dashboard under *Touch apps* as **Dusklight** and, when the game starts, asks whether
+to show it (*Show*, *Always show*, *Not now*). Touchveil's panel gesture leaves it; the HUD then
+goes back to the main window until the dashboard is shown again, as Touchveil asks of apps that
+are left.
+
+- **Second screen output** (Mods panel): *Auto* (default on Linux) offers the dashboard to
+  Touchveil while it runs and looks again every few seconds, so starting or quitting Touchveil
+  while the game runs is noticed. *Touchveil* always offers it, *Window* never does. Either way
+  the window stays until Touchveil actually shows the dashboard (*Show* in its box, or picked
+  under *Touch apps*), so *Not now* does not leave the dashboard nowhere; after that Touchveil is
+  the second screen until it goes away.
+- **Touchveil picture size**: pick the shape of the touchscreen (16:9, 16:10, 32:9 for a
+  Xeneon Edge, ...). Touchveil fits the picture into the screen keeping its shape, and reports
+  only the fitted size, so the mod cannot find the screen's shape by itself. *Custom* takes
+  `touchveil_width` / `touchveil_height` from the config file. **UI size** applies here too.
+- **Ask Touchveil to show it**, **Touchveil frame rate** (30 by default; 15 or 60).
+- Needs PipeWire and `libtouchveil.so`, Touchveil's SDK (`cargo build -p touchveil-sdk
+  --release` in touchveil-ai). The mod never links it: it loads it when Touchveil is wanted, from
+  `$DUSKLIGHT_TOUCHVEIL_LIBRARY`, then from the mod's own package, then from the system. Build
+  the mod with `-DDSC_TOUCHVEIL_LIBRARY=path/to/libtouchveil.so` to put it in the `.dusk`.
+  Without it (or without PipeWire) the window is used, as before.
+
+How it works (`src/screen.cpp`, `src/touchveil/`):
+
+- `screen.cpp` picks the output; exactly one of them owns the dashboard (its size and whether it
+  is shown). Everything else in the mod only hands it the dashboard's picture and takes touches.
+- `frame_readback.cpp` reads the dashboard back from the GPU: a compute task on the game's own
+  frame encoder (`GfxService::push_compute`) scales it into the picture size (same letterbox fit
+  as the window), applies the dim and packs RGBA8 into a buffer that is mapped once the frame is
+  submitted; the same pattern as Aurora's depth peek. Nothing waits on the GPU.
+- `touchveil_screen.cpp` owns the Touchveil surface (`tv_open`, `tv_submit_rgba`, events):
+  shown/hidden switch the dashboard, fingers go through `touch_input.hpp`'s `FingerGestures`,
+  which turns them into the companion's pointer, cancel and pinch.
+- `touchveil_lib.cpp` loads libtouchveil with `dlopen` (header `src/include/touchveil/touchveil.h`,
+  MIT OR Apache-2.0, from touchveil-ai).
 
 ## Settings (Mods panel)
 
@@ -123,7 +174,9 @@ cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir b
   default) or *Show all* (the game's own HUD untouched as without this mod, for HUD mods such
   as Twilight HD; the second screen still shows everything).
 - **FPS counter on bottom screen**, **Walkthrough guide**.
+- **Second screen output** (Linux: *Auto*, *Touchveil*, *Window*; see Touchveil above).
 - **Second screen window**, **Borderless window**, **UI size**.
+- **Touchveil picture size**, **Ask Touchveil to show it**, **Touchveil frame rate** (Linux).
 
 ## Randomizer checks on the map (Dusklight Item Tracker)
 

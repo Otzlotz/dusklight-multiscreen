@@ -40,7 +40,8 @@ void install_services(const Gpu& gpu, const std::filesystem::path& config_file);
 // exactly as Dusklight's window_dispatch_event does. Returns false on SDL_EVENT_QUIT.
 bool pump_events();
 
-// Runs the present callbacks queued by push_present this frame, then submits and presents.
+// Runs the compute tasks queued by push_compute this frame (submitted on their own encoder), then
+// the present callbacks queued by push_present, then submits and presents.
 void run_present_tasks();
 
 // Tears down whatever the mod left registered (the real host does this on mod unload).
