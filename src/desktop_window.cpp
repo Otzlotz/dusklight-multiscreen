@@ -2,6 +2,7 @@
 // the original Android mod's Presentation, on Windows, macOS and Linux.
 #include "desktop_window.hpp"
 
+#include "panel_util.hpp"
 #include "present.hpp"
 
 #include "dusk/multiscreen_display.h"
@@ -38,9 +39,13 @@ ConfigVarHandle g_height = 0;
 // is always the one it was designed for. Smaller values give the map and pages more room at
 // the cost of smaller elements (canvas_layout.hpp, aux_canvas_expanding). "Fit window" is the
 // original behaviour: the whole dashboard zoomed to the window.
-const char* const kUiSizeNames[] = {"Fit window (zoom)", "Compact", "Normal", "Roomy"};
-constexpr float kUiSizes[] = {0.0f, 0.75f, 1.0f, 0.6f};
-constexpr int64_t kDefaultUiSize = 2;  // Normal
+constexpr float kUiSizes[] = {0.0f, 0.75f, 1.0f, 0.6f};  // the index is the stored value
+constexpr int64_t kDefaultUiSize = 2;  // 100 %
+// The rows on the Mods panel, largest first, and the index each one stores.
+const char* const kUiSizeNames[] = {"100 %", "75 %", "60 %", "Fit window"};
+constexpr int64_t kUiSizeRows[] = {2, 1, 3, 0};
+const panel::OrderedDropdown kUiSizeDropdown{
+    &g_uiSize, kUiSizeRows, std::size(kUiSizeRows), kDefaultUiSize};
 constexpr float kLayoutUnitsTall = 448.0f;  // FB_HEIGHT: what the layout is designed for
 
 WindowHandle g_window = 0;
@@ -281,6 +286,11 @@ void shutdown() {
     mouse::uninstall();
 }
 
+// The window's own options do nothing while Touchveil shows the dashboard.
+static bool window_unused(ModContext*, void*) {
+    return !g_active;
+}
+
 ModResult add_panel_controls(UiElementHandle panel) {
     UiControlDesc show = UI_CONTROL_DESC_INIT;
     show.kind = UI_CONTROL_TOGGLE;
@@ -289,6 +299,7 @@ ModResult add_panel_controls(UiElementHandle panel) {
                     "its position and size are remembered.";
     show.binding = UI_BINDING_CONFIG_VAR;
     show.config_var = g_showWindow;
+    show.is_disabled = window_unused;
     ModResult r = svc_ui->pane_add_control(mod_ctx, panel, &show, nullptr);
     if (r != MOD_OK) {
         return r;
@@ -300,6 +311,7 @@ ModResult add_panel_controls(UiElementHandle panel) {
                           "full panel.";
     borderless.binding = UI_BINDING_CONFIG_VAR;
     borderless.config_var = g_borderless;
+    borderless.is_disabled = window_unused;
     r = svc_ui->pane_add_control(mod_ctx, panel, &borderless, nullptr);
     if (r != MOD_OK) {
         return r;
@@ -307,11 +319,11 @@ ModResult add_panel_controls(UiElementHandle panel) {
     UiControlDesc uiSize = UI_CONTROL_DESC_INIT;
     uiSize.kind = UI_CONTROL_DROPDOWN;
     uiSize.label = "UI size";
-    uiSize.help_rml = "Normal scales buttons and text with the window height. Compact and "
-                      "Roomy make them smaller so the map and pages get more room. Fit "
-                      "window zooms the whole dashboard to the window, as on the handheld.";
-    uiSize.binding = UI_BINDING_CONFIG_VAR;
-    uiSize.config_var = g_uiSize;
+    uiSize.help_rml = "Size of buttons and text on the second screen. They grow with its "
+                      "height; less than 100 % leaves the map and pages more room. Fit window "
+                      "zooms the whole dashboard as on the handheld, with black bars on very "
+                      "wide screens.";
+    kUiSizeDropdown.bind(uiSize);
     uiSize.options = kUiSizeNames;
     uiSize.option_count = std::size(kUiSizeNames);
     return svc_ui->pane_add_control(mod_ctx, panel, &uiSize, nullptr);

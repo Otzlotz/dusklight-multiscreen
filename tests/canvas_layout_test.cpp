@@ -179,3 +179,14 @@ TEST(TargetToSource, RoundTripsForEveryWindowShape) {
 }
 
 }  // namespace
+
+TEST(ShrinkToFit, KeepsTheShapeAndNeverEnlarges) {
+    const auto size = [](uint32_t w, uint32_t h) {
+        const auto s = dsc::layout::shrink_to_fit(w, h, 2560);
+        return std::pair{s.w, s.h};
+    };
+    EXPECT_EQ(size(2560, 720), (std::pair{2560u, 720u}));
+    EXPECT_EQ(size(1280, 800), (std::pair{1280u, 800u}));
+    EXPECT_EQ(size(3840, 2160), (std::pair{2560u, 1440u}));
+    EXPECT_EQ(size(2160, 3840), (std::pair{1440u, 2560u}));
+}

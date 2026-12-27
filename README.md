@@ -68,10 +68,10 @@ How the window works (`src/desktop_window.cpp`, `src/desktop_mouse.cpp`):
 
 - `WindowService` + `register_window_present_target` give the window; `present.cpp` blits the
   dashboard into it with a letterbox fit and a dim.
-- **UI size** (Mods panel): *Normal* (default) draws the 448-unit-tall layout at the window's
+- **UI size** (Mods panel): *100 %* (default) draws the 448-unit-tall layout at the window's
   full height, so buttons and text grow with the window and nothing overlaps beyond what the
   layout was designed for; a wider window gives the content area (map, items, pages) more room.
-  *Compact* and *Roomy* shrink the elements to give the content more room. The picture always has
+  *75 %* and *60 %* shrink the elements to give the content more room. The picture always has
   the window's shape, so there are no black bars. *Fit window* keeps the handheld behaviour of
   the original: the whole dashboard zoomed to the window, letterboxed if the shape is outside
   what it can follow. The rule lives in `src/canvas_layout.hpp`.
@@ -137,9 +137,9 @@ On Linux the second screen can also be a **[Touchveil](https://github.com/Otzlot
 touch app** instead of a window: Touchveil (a touch manager for Hyprland) shows the dashboard
 fullscreen on its touchscreen and hands every finger on it to the mod, multitouch included. It
 lists the dashboard under *Touch apps* as **Dusklight** and, when the game starts, asks whether
-to show it (*Show*, *Always show*, *Not now*). Touchveil's panel gesture leaves it; the HUD then
-goes back to the main window until the dashboard is shown again, as Touchveil asks of apps that
-are left.
+to show it (*Show*, *Always show*, *Not now*). Touchveil's panel gesture lays its panel
+over the dashboard, which keeps running; *Leave app* there leaves it, and the HUD goes back to
+the main window until the dashboard is shown again.
 
 - **Second screen output** (Mods panel): *Auto* (default on Linux) offers the dashboard to
   Touchveil while it runs and looks again every few seconds, so starting or quitting Touchveil
@@ -147,13 +147,16 @@ are left.
   the window stays until Touchveil actually shows the dashboard (*Show* in its box, or picked
   under *Touch apps*), so *Not now* does not leave the dashboard nowhere; after that Touchveil is
   the second screen until it goes away.
-- **Touchveil picture size**: pick the shape of the touchscreen (16:9, 16:10, 32:9 for a
-  Xeneon Edge, ...). Touchveil fits the picture into the screen keeping its shape, and reports
-  only the fitted size, so the mod cannot find the screen's shape by itself. *Custom* takes
-  `touchveil_width` / `touchveil_height` from the config file. **UI size** applies here too.
+- **Touchveil picture size**: *Automatic* (default) takes the touchscreen's size, at most 2560
+  pixels on the longer side, and follows it when it changes while the dashboard is not shown. That
+  needs a Touchveil and a `libtouchveil.so` with `tv_screen_size` (version 5); with older ones it
+  is 1280 x 720. Otherwise pick the shape of the touchscreen (16:9, 16:10, 32:9 for a Xeneon Edge,
+  ...); Touchveil fits the picture into the screen keeping its shape, so another one leaves black
+  bars. *Custom* takes `touchveil_width` / `touchveil_height` from the config file. **UI size**
+  applies here too.
 - **Ask Touchveil to show it**, **Touchveil frame rate** (30 by default; 15 or 60).
 - Needs PipeWire and `libtouchveil.so`, Touchveil's SDK (`cargo build -p touchveil-sdk
-  --release` in touchveil-ai). The mod never links it: it loads it when Touchveil is wanted, from
+  --profile sdk`, `target/sdk/`; with `--release` an internal error would end the game in touchveil-ai). The mod never links it: it loads it when Touchveil is wanted, from
   `$DUSKLIGHT_TOUCHVEIL_LIBRARY`, then from the mod's own package, then from the system. Build
   the mod with `-DDSC_TOUCHVEIL_LIBRARY=path/to/libtouchveil.so` to put it in the `.dusk`.
   Without it (or without PipeWire) the window is used, as before.
@@ -176,14 +179,17 @@ How it works (`src/screen.cpp`, `src/touchveil/`):
 
 - **Layout** — *Wii U style* (whole HUD on the bottom screen) or *3DS style* (hearts and A/B are
   left to the main window, the bottom screen becomes a control surface).
-- **HUD on main window** — *Hide all* (the whole HUD on the second screen, Wii U style), *Hearts
+- **HUD on main window** — *Hide all* (the whole HUD on the second screen, Wii U style; with 3DS
+  style, which has no hearts, the same as the next one), *Hearts
   and buttons only* (hearts and A/B stay on the main window and nothing else of the HUD does; the
   default) or *Show all* (the game's own HUD untouched as without this mod, for HUD mods such
   as Twilight HD; the second screen still shows everything).
-- **FPS counter on bottom screen**, **Walkthrough guide**.
+- **FPS counter on second screen** (besides Dusklight's own), **Walkthrough guide**.
 - **Second screen output** (Linux: *Auto*, *Touchveil*, *Window*; see Touchveil above).
-- **Second screen window**, **Borderless window**, **UI size**.
-- **Touchveil picture size**, **Ask Touchveil to show it**, **Touchveil frame rate** (Linux).
+- **Second screen window**, **Borderless window** (greyed out while Touchveil shows the
+  dashboard), **UI size**.
+- **Touchveil picture size**, **Ask Touchveil to show it**, **Touchveil frame rate** (Linux;
+  greyed out while Touchveil is not in use).
 
 ## Randomizer checks on the map (Dusklight Item Tracker)
 

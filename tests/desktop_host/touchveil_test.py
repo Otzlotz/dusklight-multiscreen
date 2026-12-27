@@ -22,13 +22,14 @@ Checks:
    6. a drag arrives as down / move / up
    7. two fingers become a cancelled press and a pinch with the right factor and middle
    8. a finger Touchveil takes back (cancel) ends the press without a release
-   9. a new picture size (2560x720) reopens the surface, the dashboard follows it
+   9. Automatic takes the touchscreen's size once Touchveil says it, without asking again
+   9b. a new picture size (2560x720) reopens the surface, the dashboard follows it
   10. "Window" as the output closes the stream (cancelling a press still held) and opens the
       window; "Auto" without Touchveil's socket uses the window
   11. clean shutdown: no WebGPU errors, nothing left registered
 
 Needs: pipewire, wireplumber, pw-dump, gst-launch-1.0 with pipewiresrc, Xvfb, dbus-daemon, and
-libtouchveil.so (touchveil-ai: cargo build -p touchveil-sdk --release).
+libtouchveil.so (touchveil-ai: cargo build -p touchveil-sdk --profile sdk).
 
   python3 tests/desktop_host/touchveil_test.py build-host/desktop_host path/to/libtouchveil.so
 """
@@ -358,6 +359,21 @@ def main():
         check(host.wait_for(lambda l: l == "[display] 0", 5) is not None,
               "hidden: the dashboard is switched off (HUD back on the main window)")
         conn.close()
+
+        print("run 1: Automatic picture size")
+        host.mark()
+        # As Touchveil's overlay writes it (tv_screen_size reads it).
+        with open(os.path.join(run, "touchveil-screen"), "w") as f:
+            f.write("1920 720\n")
+        check(host.wait_for(lambda l: l.startswith("[surface] 1920x720"), 10) is not None,
+              "Automatic takes the touchscreen's size once it is known")
+        time.sleep(1.0)
+        node = wait_node(env)
+        frame = grab_frame(env, node, work, "auto") if node is not None else None
+        check(frame is not None and (frame[0], frame[1]) == (1920, 720),
+              "the picture has the touchscreen's size", frame and f"{frame[0]}x{frame[1]}")
+        check(node is not None and node["info"]["props"].get("touchveil.show") != "ask",
+              "it does not ask again after the player left it")
 
         print("run 1: another picture size")
         host.mark()

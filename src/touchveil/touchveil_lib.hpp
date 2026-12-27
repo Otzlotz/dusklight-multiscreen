@@ -32,6 +32,8 @@ struct Lib {
         float w, float h, uint32_t flags) = nullptr;
     int (*remove_button)(tv_surface* surface, uint32_t id) = nullptr;
     int (*is_connected)(tv_surface* surface) = nullptr;
+    // Version 5: may be null.
+    int (*screen_size)(uint32_t* width, uint32_t* height) = nullptr;
 };
 
 // Game thread. The library's functions, loading it on first use; null if it cannot be loaded

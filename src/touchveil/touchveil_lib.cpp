@@ -90,7 +90,8 @@ const Lib* load() {
                     sym("tv_version", g_lib.version, true) &&
                     sym("tv_set_button", g_lib.set_button, false) &&
                     sym("tv_remove_button", g_lib.remove_button, false) &&
-                    sym("tv_is_connected", g_lib.is_connected, false);
+                    sym("tv_is_connected", g_lib.is_connected, false) &&
+                    sym("tv_screen_size", g_lib.screen_size, false);
     if (!ok) {
         mods::log::warn("touchveil: {}", g_why);
         dlclose(g_handle);

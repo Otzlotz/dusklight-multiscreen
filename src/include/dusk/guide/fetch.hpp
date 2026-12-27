@@ -1,7 +1,7 @@
 #pragma once
 
 // Background import of saved guide pages into the store. Pages come from the
-// in-app WebView (browser.hpp), since walkthrough sites refuse non-browser
+// in-app WebView (Android only), since walkthrough sites refuse non-browser
 // clients; nothing here touches the network.
 
 #include "dusk/guide/store.hpp"
