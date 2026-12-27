@@ -5,6 +5,7 @@
 
 #include "../canvas_layout.hpp"
 #include "../desktop_window.hpp"
+#include "../panel_util.hpp"
 
 #include "dusk/multiscreen_display.h"
 
@@ -27,8 +28,9 @@ using Clock = std::chrono::steady_clock;
 constexpr const char* kTitle = "Dusklight";
 
 // Picture sizes. Touchveil fits the picture into its touchscreen keeping the shape, so the
-// shape should be the touchscreen's: that is what this picks. (Touchveil's hello reports the
-// size of the picture as fitted, not the screen's, so the mod cannot find it out by itself.)
+// shape should be the touchscreen's. Automatic asks Touchveil for it (tv_screen_size, version 5
+// of its library); the others are for older versions, or to choose the resolution.
+// The index is the stored value.
 struct Size {
     const char* name;
     uint32_t width;
@@ -43,9 +45,19 @@ const Size kSizes[] = {
     {"1920 x 720 (8:3)", 1920, 720},
     {"1024 x 600", 1024, 600},
     {"Custom (touchveil_width / _height)", 0, 0},
+    {"Automatic", 0, 0},
 };
-constexpr int64_t kDefaultSize = 0;
-constexpr int64_t kCustomSize = static_cast<int64_t>(std::size(kSizes)) - 1;
+constexpr int64_t kCustomSize = 7;
+constexpr int64_t kAutoSize = 8;
+constexpr int64_t kDefaultSize = kAutoSize;
+constexpr int64_t kSizeRows[] = {kAutoSize, 0, 1, 2, 3, 4, 5, 6, kCustomSize};
+static_assert(std::size(kSizeRows) == std::size(kSizes));
+// Automatic does not go beyond this: every picture is read back from the GPU.
+constexpr uint32_t kMaxAutoSide = 2560;
+// Automatic, with the screen's size not known (Touchveil or its library older than that).
+constexpr Size kFallbackSize{"", 1280, 720};
+// How often Automatic looks whether the touchscreen's size changed.
+constexpr auto kScreenCheck = std::chrono::seconds(1);
 constexpr uint32_t kMinDim = 160;
 constexpr uint32_t kMaxDim = 4096;
 
@@ -65,6 +77,9 @@ ConfigVarHandle g_customH = 0;
 ConfigVarHandle g_ask = 0;
 ConfigVarHandle g_rate = 0;
 
+const panel::OrderedDropdown kSizeDropdown{
+    &g_size, kSizeRows, std::size(kSizeRows), kDefaultSize};
+
 bool g_wanted = false;
 bool g_active = false;
 bool g_reopen = false;  // a config change needs a new surface
@@ -78,6 +93,8 @@ Clock::time_point g_retryAt{};
 Clock::time_point g_openedAt{};
 Clock::time_point g_nextPush{};
 Clock::time_point g_lastPlaceholder{};
+Clock::time_point g_nextScreenCheck{};
+bool g_quietReopen = false;  // reopening by itself: do not ask to be shown again
 bool g_gotPicture = false;  // the dashboard's own picture reached Touchveil
 std::string g_status = "off";
 float g_unitPx = -1.0f;
@@ -122,8 +139,30 @@ bool register_var(const char* name, ConfigVarType type, bool defBool, int64_t de
            svc_config->subscribe(mod_ctx, out, on_reopen_var, nullptr, nullptr) == MOD_OK;
 }
 
+int64_t size_choice() {
+    const int64_t index = get_int(g_size, kDefaultSize);
+    return index >= 0 && index < static_cast<int64_t>(std::size(kSizes)) ? index : kDefaultSize;
+}
+
+// The touchscreen's size in pixels, false if it is not known.
+bool screen_size(uint32_t& width, uint32_t& height) {
+    return g_lib != nullptr && g_lib->screen_size != nullptr &&
+           g_lib->screen_size(&width, &height) == 1 && width != 0 && height != 0;
+}
+
 void wanted_size(uint32_t& width, uint32_t& height) {
-    const int64_t index = std::clamp<int64_t>(get_int(g_size, kDefaultSize), 0, kCustomSize);
+    const int64_t index = size_choice();
+    if (index == kAutoSize) {
+        if (!screen_size(width, height)) {
+            width = kFallbackSize.width;
+            height = kFallbackSize.height;
+            return;
+        }
+        const layout::Size size = layout::shrink_to_fit(width, height, kMaxAutoSide);
+        width = std::max(size.w, kMinDim);
+        height = std::max(size.h, kMinDim);
+        return;
+    }
     if (index == kCustomSize) {
         width = static_cast<uint32_t>(std::clamp<int64_t>(get_int(g_customW, 1280), kMinDim, kMaxDim));
         height = static_cast<uint32_t>(std::clamp<int64_t>(get_int(g_customH, 720), kMinDim, kMaxDim));
@@ -187,7 +226,7 @@ void open_surface() {
     uint32_t width = 0;
     uint32_t height = 0;
     wanted_size(width, height);
-    const uint32_t flags = get_bool(g_ask, true) ? TV_ASK : 0u;
+    const uint32_t flags = get_bool(g_ask, true) && !g_quietReopen ? TV_ASK : 0u;
     g_surface = g_lib->open(kTitle, width, height, flags);
     if (g_surface == nullptr) {
         const char* err = g_lib->last_error();
@@ -197,6 +236,7 @@ void open_surface() {
         g_retryAt = Clock::now() + kRetryDelay;
         return;
     }
+    g_quietReopen = false;
     g_width = width;
     g_height = height;
     g_openedAt = Clock::now();
@@ -294,12 +334,19 @@ void poll_events() {
                 g_helloW = ev.width;
                 g_helloH = ev.height;
                 mods::log::info("touchveil: shown at {}x{} on the touchscreen", ev.width, ev.height);
-                const float want = static_cast<float>(g_width) / static_cast<float>(g_height);
-                const float got = ev.height != 0 ? static_cast<float>(ev.width) / ev.height : want;
-                if (std::fabs(got - want) > 0.05f * want) {
-                    mods::log::warn("touchveil: Touchveil shows the picture at another shape "
-                                    "({}x{}); pick a Touchveil picture size of that shape",
-                        ev.width, ev.height);
+                // hello has the size of the picture as fitted; only the screen's own size
+                // tells whether that leaves black bars.
+                uint32_t screenW = 0;
+                uint32_t screenH = 0;
+                if (screen_size(screenW, screenH)) {
+                    const float want = static_cast<float>(screenW) / static_cast<float>(screenH);
+                    const float have = static_cast<float>(g_width) / static_cast<float>(g_height);
+                    if (std::fabs(have - want) > 0.05f * want) {
+                        mods::log::warn("touchveil: the picture ({}x{}) does not have the shape "
+                                        "of the touchscreen ({}x{}) and leaves black bars; "
+                                        "Touchveil picture size: Automatic fills it",
+                            g_width, g_height, screenW, screenH);
+                    }
                 }
             }
             break;
@@ -402,6 +449,20 @@ bool active() {
 void update() {
     if (!g_wanted) {
         return;
+    }
+    // Automatic: Touchveil started after the game, or its touchscreen changed. Not while the
+    // dashboard is shown, that would take it away under the player's fingers.
+    if (const auto now = Clock::now(); g_surface != nullptr && !g_shown && !g_reopen &&
+                                       size_choice() == kAutoSize && now >= g_nextScreenCheck)
+    {
+        g_nextScreenCheck = now + kScreenCheck;
+        uint32_t width = 0;
+        uint32_t height = 0;
+        wanted_size(width, height);
+        if (width != g_width || height != g_height) {
+            g_reopen = true;
+            g_quietReopen = g_everShown;  // the player has left it: only list it again
+        }
     }
     if (g_reopen) {
         g_reopen = false;
@@ -510,17 +571,24 @@ void shutdown() {
     unload();
 }
 
+// The Touchveil options do nothing while Touchveil is not in use: Window chosen, Touchveil not
+// running (Auto) or no libtouchveil.
+static bool touchveil_unused(ModContext*, void*) {
+    return !g_wanted;
+}
+
 ModResult add_panel_controls(UiElementHandle panel) {
     UiControlDesc size = UI_CONTROL_DESC_INIT;
     size.kind = UI_CONTROL_DROPDOWN;
     size.label = "Touchveil picture size";
     size.help_rml = "With Touchveil as the second screen: the size of the dashboard's picture. "
-                    "Pick the shape of your touchscreen; Touchveil fits the picture into it.";
-    size.binding = UI_BINDING_CONFIG_VAR;
-    size.config_var = g_size;
+                    "Automatic takes the touchscreen's (needs a current Touchveil, otherwise "
+                    "1280 x 720). A size of another shape leaves black bars.";
+    kSizeDropdown.bind(size);
+    size.is_disabled = touchveil_unused;
     static const char* sizeNames[std::size(kSizes)];
     for (size_t i = 0; i < std::size(kSizes); ++i) {
-        sizeNames[i] = kSizes[i].name;
+        sizeNames[i] = kSizes[kSizeRows[i]].name;
     }
     size.options = sizeNames;
     size.option_count = std::size(kSizes);
@@ -535,6 +603,7 @@ ModResult add_panel_controls(UiElementHandle panel) {
                    "it only appears under Touch apps (or right away with Always show).";
     ask.binding = UI_BINDING_CONFIG_VAR;
     ask.config_var = g_ask;
+    ask.is_disabled = touchveil_unused;
     r = svc_ui->pane_add_control(mod_ctx, panel, &ask, nullptr);
     if (r != MOD_OK) {
         return r;
@@ -546,6 +615,7 @@ ModResult add_panel_controls(UiElementHandle panel) {
                     "back from the GPU, so a lower rate costs less.";
     rate.binding = UI_BINDING_CONFIG_VAR;
     rate.config_var = g_rate;
+    rate.is_disabled = touchveil_unused;
     rate.options = kRateNames;
     rate.option_count = std::size(kRateNames);
     return svc_ui->pane_add_control(mod_ctx, panel, &rate, nullptr);

@@ -1,10 +1,10 @@
 #include "config.hpp"
+#include "main_hud.hpp"
 #include "screen.hpp"
 
 #include "dusk/multiscreen_display.h"
 #include "tracker/tracker_client.hpp"
 #include "dusk/settings.h"
-#include "dusk/guide/browser.hpp"
 
 #include "mods/service.hpp"
 #include "mods/svc/config.h"
@@ -14,7 +14,6 @@
 namespace dsc::config {
 namespace {
 
-ConfigVarHandle g_haptics = 0;
 ConfigVarHandle g_fpsOnCompanion = 0;
 ConfigVarHandle g_guideEnabled = 0;
 ConfigVarHandle g_hudMode = 0;
@@ -23,10 +22,8 @@ ConfigVarHandle g_trackerChecks = 0;
 ConfigVarHandle g_trackerPort = 0;
 
 const char* const kLayouts[] = {"Wii U style (HUD on bottom)", "3DS style (hearts + A/B on top)"};
-// Main-window HUD levels; the order is the stored value.
+// Main-window HUD levels; the order is the stored value (MainHud in main_hud.hpp).
 const char* const kMainHudLevels[] = {"Hide all", "Hearts and buttons only", "Show all"};
-constexpr int64_t kMainHudHearts = 1;
-constexpr int64_t kMainHudShowAll = 2;
 
 // Pull every var into the in-memory settings the ported companion code reads.
 void sync_from_config() {
@@ -37,11 +34,10 @@ void sync_from_config() {
         s.game.dualScreenHudMode.setValue(i == 0 ? kDualHudCinematic : kDualHudFunctional);
     }
     if (svc_config->get_int(mod_ctx, g_mainHud, &i) == MOD_OK) {
-        dusk::dualscreen::setMainHudKept(i == kMainHudShowAll);
-        dusk::dualscreen::setMainHudHeartsOnly(i == kMainHudHearts);
-    }
-    if (svc_config->get_bool(mod_ctx, g_haptics, &b) == MOD_OK) {
-        s.game.dualScreenHaptics.setValue(b);
+        const MainHud level = effective_main_hud(static_cast<MainHud>(i),
+            s.game.dualScreenHudMode.getValue() == kDualHudFunctional);
+        dusk::dualscreen::setMainHudKept(level == MainHud::ShowAll);
+        dusk::dualscreen::setMainHudHeartsOnly(level == MainHud::HeartsAndButtons);
     }
     if (svc_config->get_bool(mod_ctx, g_guideEnabled, &b) == MOD_OK) {
         s.game.guideEnabled.setValue(b);
@@ -96,27 +92,17 @@ ModResult add_bound(UiElementHandle panel, UiControlKind kind, const char* label
     return svc_ui->pane_add_control(mod_ctx, panel, &control, nullptr);
 }
 
-void on_open_browser(ModContext*, void*) {
-    if (!dusk::guide::open_browser(dusk::guide::kDefaultGuideUrl)) {
-        mods::log::warn("guide browser could not be opened");
-    }
-}
-
-bool browser_disabled(ModContext*, void*) {
-    return !dusk::getSettings().game.guideEnabled.getValue() || !dusk::guide::browser_available();
-}
-
 ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
     ModResult r = add_bound(panel, UI_CONTROL_DROPDOWN, "Layout",
         "Wii U style puts the whole HUD on the second screen. 3DS style leaves hearts and the "
-        "A/B buttons to the main window and turns the second screen into a control surface "
-        "(pair it with the main window showing at least those).",
+        "A/B buttons to the main window and turns the second screen into a control surface.",
         g_hudMode, kLayouts, std::size(kLayouts));
     if (r != MOD_OK) {
         return r;
     }
     r = add_bound(panel, UI_CONTROL_DROPDOWN, "HUD on main window",
-        "Hide all moves the whole HUD to the second screen. Hearts and buttons only keeps the "
+        "Hide all moves the whole HUD to the second screen (with the 3DS style layout, which "
+        "has no hearts, the hearts and the A/B buttons stay). Hearts and buttons only keeps the "
         "hearts and the A/B buttons on the main window and nothing else. Show all leaves the "
         "game's own HUD as if this mod were not installed (for HUD mods such as Twilight HD); "
         "the second screen still shows everything.",
@@ -144,8 +130,8 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
         UiControlDesc port = UI_CONTROL_DESC_INIT;
         port.kind = UI_CONTROL_NUMBER;
         port.label = "Item Tracker port";
-        port.help_rml = "The port the Item Tracker mod serves on (its own panel shows it; 38100 "
-                        "unless you changed it there).";
+        port.help_rml = "The port the Dusklight Item Tracker mod serves on (its own panel shows it; 38100 "
+                        "unless you changed it there). TPTracker does not need it.";
         port.binding = UI_BINDING_CONFIG_VAR;
         port.config_var = g_trackerPort;
         port.min = 1;
@@ -155,34 +141,23 @@ ModResult build_panel(ModContext*, UiElementHandle panel, void*, ModError*) {
             return r;
         }
     }
-    r = add_bound(panel, UI_CONTROL_TOGGLE, "FPS counter on bottom screen",
-        "Draw the frame-rate counter on the companion instead of the main screen.",
+    r = add_bound(panel, UI_CONTROL_TOGGLE, "FPS counter on second screen",
+        "Show the frame rate on the second screen too. Dusklight's own counter on the main "
+        "window has its own setting and is not changed.",
         g_fpsOnCompanion);
     if (r != MOD_OK) {
         return r;
     }
-    r = add_bound(panel, UI_CONTROL_TOGGLE, "Walkthrough guide",
-        "Offline walkthrough reader on the bottom screen. Save pages with the in-app browser "
-        "below, or put browser-saved .html pages in the guides/import folder of the mod's data "
-        "directory.",
+    return add_bound(panel, UI_CONTROL_TOGGLE, "Walkthrough guide",
+        "Offline walkthrough reader on the second screen. Save a walkthrough page as .html in "
+        "your browser and put it in the guides/import folder of the mod's data directory.",
         g_guideEnabled);
-    if (r != MOD_OK) {
-        return r;
-    }
-    UiControlDesc button = UI_CONTROL_DESC_INIT;
-    button.kind = UI_CONTROL_BUTTON;
-    button.label = "Get a guide (in-app browser)";
-    button.help_rml = "Opens zeldadungeon.net in an overlay on the main screen; the game keeps "
-                      "running. Save a walkthrough page and its chapters are imported for the reader.";
-    button.on_pressed = on_open_browser;
-    button.is_disabled = browser_disabled;
-    return svc_ui->pane_add_control(mod_ctx, panel, &button, nullptr);
 }
 
 }  // namespace
 
 bool init() {
-    if (!register_int("hud_mode", 1, g_hudMode) || !register_int("main_hud", kMainHudHearts, g_mainHud) || !register_bool("haptics", true, g_haptics) ||
+    if (!register_int("hud_mode", 1, g_hudMode) || !register_int("main_hud", static_cast<int64_t>(MainHud::HeartsAndButtons), g_mainHud) ||
         !register_bool("fps_on_companion", false, g_fpsOnCompanion) ||
         !register_bool("guide_enabled", true, g_guideEnabled) ||
         !register_bool("tracker_checks", true, g_trackerChecks) ||

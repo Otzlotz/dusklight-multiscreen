@@ -26,7 +26,8 @@ set(_platform_sources src/screen.cpp src/desktop_window.cpp src/desktop_mouse.cp
 # Linux: the second screen can also be a Touchveil touch app (src/touchveil, src/screen.hpp).
 # libtouchveil is loaded at run time, so the mod builds and runs without it. To ship it inside
 # the .dusk, point DSC_TOUCHVEIL_LIBRARY at a built libtouchveil.so (from touchveil-ai:
-# `cargo build -p touchveil-sdk --release`, target/release/libtouchveil.so).
+# `cargo build -p touchveil-sdk --profile sdk`, target/sdk/libtouchveil.so; not --release, whose
+# internal errors end the game).
 set(_touchveil_supported OFF)
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(_touchveil_supported ON)
@@ -83,7 +84,6 @@ add_mod(com.otzlotz.dusklight_multiscreen
         src/multiscreen/multiscreen_functional.cpp
         src/multiscreen/multiscreen_gfx.cpp
         src/multiscreen/multiscreen_guide.cpp
-        src/guide/browser.cpp
         src/guide/convert.cpp
         src/guide/fetch.cpp
         src/guide/image.cpp

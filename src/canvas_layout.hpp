@@ -79,6 +79,22 @@ inline AuxCanvas aux_canvas_expanding(
     return c;
 }
 
+struct Size {
+    uint32_t w;
+    uint32_t h;
+};
+
+// w x h, scaled down in its shape until neither side is longer than maxSide.
+inline Size shrink_to_fit(uint32_t w, uint32_t h, uint32_t maxSide) {
+    const uint32_t longest = std::max(w, h);
+    if (longest <= maxSide) {
+        return {w, h};
+    }
+    const float k = static_cast<float>(maxSide) / static_cast<float>(longest);
+    return {std::max(1u, static_cast<uint32_t>(static_cast<float>(w) * k + 0.5f)),
+        std::max(1u, static_cast<uint32_t>(static_cast<float>(h) * k + 0.5f))};
+}
+
 struct Viewport {
     float x;
     float y;

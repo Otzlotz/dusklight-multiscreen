@@ -17,7 +17,7 @@
  *     tv_close(s);
  *
  * A program that draws with the GPU opens the surface with TV_GPU and renders into
- * the surface's buffers (linear RGBA DMA-BUFs) instead of sending pixels:
+ * the surface's buffers (RGBA DMA-BUFs) instead of sending pixels:
  *
  *     tv_buffer b;
  *     if (tv_acquire_buffer(s, &b) > 0) {
@@ -37,9 +37,9 @@
  *     if (ev.kind == TV_EVENT_BUTTON_TOGGLE && ev.id == 2) show_map(ev.x != 0);
  *
  * Link with -ltouchveil (libtouchveil.so or libtouchveil.a, built by
- * `cargo build -p touchveil-sdk --release`; the static one also needs -lpipewire-0.3
- * -lpthread -ldl -lm). Needs a running PipeWire. Functions may be called from any
- * thread, but one surface from one thread at a time.
+ * `cargo build -p touchveil-sdk --profile sdk`; the static one also needs
+ * -lpipewire-0.3 -lpthread -ldl -lm). Needs a running PipeWire. Functions may be called
+ * from any thread, but one surface from one thread at a time.
  *
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
@@ -53,7 +53,7 @@ extern "C" {
 #endif
 
 /* Version of this interface (tv_version()). Functions are only ever added. */
-#define TV_VERSION 4
+#define TV_VERSION 5
 
 /* tv_open flags */
 #define TV_ASK 1u /* ask to be shown (Touchveil shows a box) */
@@ -91,8 +91,10 @@ typedef struct tv_event {
 } tv_event;
 
 /* A GPU buffer of a TV_GPU surface: width x height pixels, DRM format `fourcc`
- * (DRM_FORMAT_ABGR8888: bytes R, G, B, A, OpenGL's GL_RGBA8), linear (`modifier` 0),
- * one plane at `offset`, rows `stride` bytes apart, row 0 at the top. A surface has the
+ * (DRM_FORMAT_ABGR8888: bytes R, G, B, A, OpenGL's GL_RGBA8), one plane at `offset`, rows
+ * `stride` bytes apart, row 0 at the top. The layout is `modifier`: linear (0) where the
+ * GPU can render into that, else the driver's own (NVIDIA), so always pass it on when
+ * importing. A surface has the
  * same few buffers for its whole life: import each `id` once and keep it. `fd` belongs
  * to the surface: do not close it (dup it to keep it longer than the surface). */
 typedef struct tv_buffer {
@@ -140,6 +142,12 @@ int tv_is_connected(tv_surface *surface);
 /* Version 4. The touch protocol version Touchveil speaks on the current connection
  * (2: touches, 3: also buttons), 0 while not connected or before its hello. */
 uint32_t tv_protocol_version(tv_surface *surface);
+
+/* Version 5. Size of the touchscreen in pixels into *width and *height, as it is seen
+ * (rotation applied). Needs no surface: ask before tv_open to make the picture in the
+ * screen's shape, so that it fills it. 1 if known, 0 if not (Touchveil has not run in
+ * this session, or is older than this). */
+int tv_screen_size(uint32_t *width, uint32_t *height);
 
 /* Version 3. Puts button `id` (1 or more, your choice) over the picture at x, y, w, h
  * (0..1 across the picture; it must lie on it), or changes it if it is there. flags:

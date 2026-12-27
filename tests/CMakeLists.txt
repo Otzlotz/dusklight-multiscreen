@@ -124,3 +124,9 @@ add_executable(touch_input_tests touch_input_test.cpp)
 target_include_directories(touch_input_tests PRIVATE ../src)
 target_link_libraries(touch_input_tests PRIVATE GTest::gtest_main)
 gtest_discover_tests(touch_input_tests)
+
+# What of the HUD stays on the main window (header-only).
+add_executable(main_hud_tests main_hud_test.cpp)
+target_include_directories(main_hud_tests PRIVATE ../src)
+target_link_libraries(main_hud_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(main_hud_tests)
