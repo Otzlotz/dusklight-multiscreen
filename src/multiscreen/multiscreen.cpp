@@ -214,7 +214,6 @@ bool takeZoomFocus(f32* o_x, f32* o_y) {
 std::atomic<int> s_wheelNotchMilli{0};
 std::atomic<uint32_t> s_wheelPos{0};
 f32 s_mapZoom = 1.0f;
-f32 s_mapRenderScale = 1.0f;
 f32 s_mapPanX = 0.0f;
 f32 s_mapPanY = 0.0f;
 f32 s_mapViewOffX = 0.0f;
@@ -230,12 +229,17 @@ f32 s_worldTapX = 0.0f;
 f32 s_worldTapY = 0.0f;
 f32 s_mapWorldToggleRect[4];
 
+f32 s_mapWindowW = 0.0f;
+f32 s_mapWindowH = 0.0f;
+bool s_areaReady = false;
+MapRenderView s_areaView{};
+f32 s_areaFit = 0.0f;
+f32 s_areaMinZoom = 1.0f;
+
 bool s_dmapAvailable = false;
 bool s_dmapReady = false;
 u32 s_dmapGen = 0;
-f32 s_dmapViewCx = 0.0f;
-f32 s_dmapViewCz = 0.0f;
-f32 s_dmapCmPerTexel = 0.0f;
+MapRenderView s_dmapView{};
 int s_dmapViewFloor = 0;
 
 int s_dmapFloorSel = DMAP_FLOOR_FOLLOW;
@@ -1476,15 +1480,15 @@ void flushQueuedSounds() {
     }
 }
 
-bool mapViewAdjust(float* o_x, float* o_z, float* o_texelScale) {
-    if (!dualscreen::hudOnCompanion() ||
-        (s_mapViewOffX == 0.0f && s_mapViewOffZ == 0.0f && s_mapRenderScale == 1.0f)) {
-        return false;
+bool mapRenderPixels(unsigned short w, unsigned short h, unsigned short* o_w, unsigned short* o_h) {
+    for (const dsc::mapview::TexSize* size : {&areaMapSize(), &dmapSize()}) {
+        if (size->pixelW != 0 && w == size->logicalW && h == size->logicalH) {
+            *o_w = size->pixelW;
+            *o_h = size->pixelH;
+            return true;
+        }
     }
-    *o_x = s_mapViewOffX;
-    *o_z = s_mapViewOffZ;
-    *o_texelScale = s_mapRenderScale;
-    return true;
+    return false;
 }
 
 namespace {
