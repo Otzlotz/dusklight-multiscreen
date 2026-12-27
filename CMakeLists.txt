@@ -73,6 +73,7 @@ add_mod(com.otzlotz.dusklight_multiscreen
         src/tracker/zip_read.cpp
         src/multiscreen/multiscreen_display.cpp
         src/multiscreen/multiscreen.cpp
+        src/multiscreen/multiscreen_areamap.cpp
         src/multiscreen/multiscreen_collect.cpp
         src/multiscreen/multiscreen_dmap.cpp
         src/multiscreen/multiscreen_functional.cpp

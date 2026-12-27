@@ -50,9 +50,6 @@ DEFINE_HOOK(&dMeter2_c::_draw, Meter2Draw);
 DEFINE_HOOK(&dMeter2Draw_c::presentButtonA, MeterDrawPresentA);
 DEFINE_HOOK(&dMeter2Draw_c::presentButtonB, MeterDrawPresentB);
 DEFINE_HOOK(&dMeterMap_c::_draw, MeterMapDraw);
-DEFINE_HOOK(&dMap_c::_draw, MapDraw);
-DEFINE_HOOK(&renderingAmap_c::getPlayerCursorSize, AmapPlayerCursorSize);
-DEFINE_HOOK(&renderingAmap_c::getRestartCursorSize, AmapRestartCursorSize);
 DEFINE_HOOK(&map_render_size_for, MapRenderSizeFor);
 DEFINE_HOOK(&mDoCPd_c::read, PadRead);
 DEFINE_HOOK(&daAlink_c::setStickData, LinkSetStickData);
@@ -409,8 +406,8 @@ void on_meter2_draw_post(ModContext*, void* args, void*, void*) {
     }
 }
 
-// The minimap lives on the second screen: keep the map render-texture fresh (dMap_c::_draw)
-// but skip compositing it on the main view.
+// The minimap is off the main view while the HUD is moved: skip compositing it, but keep its
+// render-texture fresh (dMap_c::_draw) so it is there the moment the HUD comes back.
 HookAction on_meter_map_draw_pre(ModContext*, void* args, void*, void*) {
     if (!main_hud_moved()) {
         return HOOK_CONTINUE;
@@ -422,76 +419,18 @@ HookAction on_meter_map_draw_pre(ModContext*, void* args, void*, void*) {
     return HOOK_SKIP_ORIGINAL;
 }
 
-// ---- minimap render (fork d_map.cpp / d_map_path.cpp) ----
+// ---- map render size (fork d_map_path.cpp) ----
 
-dMap_c* minimap() {
-    dMeterMap_c* meterMap = dMeter2Info_getMeterMapClass();
-    return meterMap != NULL ? ga::cast(meterMap)->getDMap() : NULL;
-}
-
-// View adjustment for the live minimap render while the MAP page is panned or zoomed out:
-// world-space centre offset plus a cm-per-texel multiplier. Applied to the members for the
-// duration of the call.
-f32 s_savedCenterX, s_savedCenterZ, s_savedTexel;
-bool s_mapParked = false;
-
-HookAction on_map_draw_pre(ModContext*, void* args, void*, void*) {
-    auto* map = ::mods::arg<dMap_c*>(args, 0);
-    f32 offX, offZ, texelScale;
-    if (map == minimap() && companion::mapViewAdjust(&offX, &offZ, &texelScale)) {
-        // NOLINTNEXTLINE(clang-analyzer-core.NullDereference): map is the hooked call's `this`
-        s_savedCenterX = map->mCenterX;
-        s_savedCenterZ = map->mCenterZ;
-        s_savedTexel = map->field_0x58;
-        map->mCenterX += offX;
-        map->mCenterZ += offZ;
-        map->field_0x58 *= texelScale;
-        s_mapParked = true;
-    }
-    return HOOK_CONTINUE;
-}
-
-void on_map_draw_post(ModContext*, void* args, void*, void*) {
-    auto* map = ::mods::arg<dMap_c*>(args, 0);
-    if (s_mapParked) {
-        map->mCenterX = s_savedCenterX;
-        map->mCenterZ = s_savedCenterZ;
-        map->field_0x58 = s_savedTexel;
-        s_mapParked = false;
-    }
-}
-
-// Smaller player/restart cursor on the companion minimap, shrinking further when zoomed out.
-void on_cursor_size_post(ModContext*, void* args, void* retval, void*) {
-    auto* map = ::mods::arg<renderingAmap_c*>(args, 0);
-    if (map != minimap()) {
-        return;
-    }
-    f32& size = *static_cast<f32*>(retval);
-    if (dualscreen::hudOnCompanion()) {
-        size *= 0.72f;
-    }
-    f32 offX, offZ, texelScale;
-    if (companion::mapViewAdjust(&offX, &offZ, &texelScale) && texelScale > 1.0f) {
-        size /= texelScale;
-    }
-}
-
-// The minimap render texture gets 2.4x the resolution while it is the companion's map page
-// (drawn much larger there); the game's own map screens keep the stock size.
-void on_map_render_size_post(ModContext*, void*, void* retval, void*) {
-    const int windowStatus = dMeter2Info_getWindowStatus();
-    const bool gameMapScreenOpen = windowStatus == 4 || windowStatus == 5;
-    if (!dualscreen::hudOnCompanion() || gameMapScreenOpen) {
-        return;
-    }
+// The companion's own maps are rendered at the pixel size of the window they fill; the game's maps
+// keep the stock size.
+void on_map_render_size_post(ModContext*, void* args, void* retval, void*) {
     auto& size = *static_cast<aurora::Vec2<u16>*>(retval);
-    auto boost = [](u16 v) {
-        const u32 scaled = static_cast<u32>(static_cast<f32>(v) * 2.4f + 0.5f);
-        return static_cast<u16>(scaled > 0xFFFFu ? 0xFFFFu : scaled);
-    };
-    size.x = boost(size.x);
-    size.y = boost(size.y);
+    u16 w = 0;
+    u16 h = 0;
+    if (companion::mapRenderPixels(::mods::arg<u16>(args, 0), ::mods::arg<u16>(args, 1), &w, &h)) {
+        size.x = w;
+        size.y = h;
+    }
 }
 
 // ---- slot I as a real item button (save select index 2) ----
@@ -857,10 +796,6 @@ bool install() {
     ok &= add_pre<Meter2Draw>(on_meter2_draw_pre) == MOD_OK;
     ok &= add_post<Meter2Draw>(on_meter2_draw_post) == MOD_OK;
     ok &= add_pre<MeterMapDraw>(on_meter_map_draw_pre) == MOD_OK;
-    ok &= add_pre<MapDraw>(on_map_draw_pre) == MOD_OK;
-    ok &= add_post<MapDraw>(on_map_draw_post) == MOD_OK;
-    ok &= add_post<AmapPlayerCursorSize>(on_cursor_size_post) == MOD_OK;
-    ok &= add_post<AmapRestartCursorSize>(on_cursor_size_post) == MOD_OK;
     ok &= add_post<MapRenderSizeFor>(on_map_render_size_post) == MOD_OK;
     ok &= add_post<PadRead>(on_pad_read_post) == MOD_OK;
     ok &= add_post<LinkSetStickData>(on_set_stick_data_post) == MOD_OK;
