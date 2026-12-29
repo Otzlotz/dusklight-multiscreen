@@ -4,9 +4,13 @@
 
 #include <algorithm>
 #include <climits>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 // Randomizer checks on the companion's maps, read the way PopTracker shows them: a square per
@@ -75,30 +79,63 @@ bool tpCheckCollected(const dsc::tracker::TpCheck& c, bool loaded) {
     }
 }
 
+// What the page's map is showing. `o_floor`: the only floor to draw checks of, INT_MIN for all.
+dsc::tracker::MapScene currentScene(const char* stage, int* o_floor) {
+    dsc::tracker::MapScene scene;
+    scene.stage = stage;
+    scene.room = dComIfGp_roomControl_getStayNo();
+    scene.layer = dComIfG_play_c::getLayerNo(scene.room);
+    scene.wholeStage = s_dmapAvailable || areaMapShowsWholeStage();
+    scene.visited = [](int room) { return dMapInfo_n::isVisitedRoom(room); };
+    // The dungeon map goes by the floor that is picked (drawStageChecks). Indoors the area map
+    // draws the player's floor; outdoors heights say little, and every check stays visible.
+    *o_floor = s_dmapAvailable || scene.stage.starts_with("F_") ? INT_MIN
+                                                                : dMapInfo_c::getNowStayFloorNo();
+    return scene;
+}
+
 void appendTpTrackerMarkers(const std::vector<dsc::tracker::TpCheck>& checks,
-    std::vector<MapMarker>& out) {
+    const dsc::tracker::MapScene& scene, int floor, std::vector<MapMarker>& out) {
     out.reserve(checks.size());
+    std::set<std::pair<std::string_view, int>> drawn;
     for (const dsc::tracker::TpCheck& c : checks) {
         MapMarker m;
-        if (!tpCheckState(c, true, m.state)) {
+        if (!dsc::tracker::on_map(c, scene) || !tpCheckState(c, true, m.state)) {
             continue;
         }
-        // The same step the game takes for its own markers (d_tresure): the room's offset and
-        // rotation into map coordinates.
-        BE(Vec) p;
-        p.x = c.pos[0];
-        p.y = c.pos[1];
-        p.z = c.pos[2];
-        dMapInfo_n::correctionOriginPos((s8)c.room, &p);
-        m.x = p.x;
-        m.z = p.z;
-        m.floor = s_dmapAvailable ? (int)dMapInfo_c::calcFloorNo(c.pos[1], true, c.room) : INT_MIN;
+        m.floor = INT_MIN;
+        if (!c.entrance && (s_dmapAvailable || floor != INT_MIN)) {
+            m.floor = (int)dMapInfo_c::calcFloorNo(c.pos[1], true, c.room);
+        }
+        if (floor != INT_MIN && m.floor != INT_MIN && m.floor != floor) {
+            continue;
+        }
+        if (!drawn.insert({c.name, m.floor}).second) {
+            continue;  // another place the same check can be at
+        }
+        m.x = c.mapPos[0];
+        m.z = c.mapPos[2];
+        if (!c.entrance) {
+            // The same step the game takes for its own markers (d_tresure): the room's offset and
+            // rotation into map coordinates. It changes nothing for a room that has none or is not
+            // loaded yet; mapPos is right for both.
+            BE(Vec) p;
+            p.x = c.pos[0];
+            p.y = c.pos[1];
+            p.z = c.pos[2];
+            dMapInfo_n::correctionOriginPos((s8)c.room, &p);
+            if (std::fabs(p.x - c.pos[0]) > 1.0f || std::fabs(p.z - c.pos[2]) > 1.0f) {
+                m.x = p.x;
+                m.z = p.z;
+            }
+        }
         m.name = c.name;
         out.push_back(std::move(m));
     }
 }
 
-void appendItemTrackerMarkers(const char* stage, std::vector<MapMarker>& out) {
+void appendItemTrackerMarkers(const char* stage, const dsc::tracker::MapScene& scene, int floor,
+    std::vector<MapMarker>& out) {
     const std::vector<dsc::tracker::CheckPlace>* places =
         dsc::tracker::available() ? dsc::tracker::places_for(stage) : NULL;
     if (places == NULL) {
@@ -106,6 +143,11 @@ void appendItemTrackerMarkers(const char* stage, std::vector<MapMarker>& out) {
     }
     out.reserve(places->size());
     for (const dsc::tracker::CheckPlace& place : *places) {
+        if ((place.room >= 0 && !dsc::tracker::room_on_map(place.room, scene)) ||
+            (floor != INT_MIN && place.floor != floor))
+        {
+            continue;
+        }
         MapMarker m;
         m.x = place.x;
         m.z = place.z;
@@ -125,10 +167,15 @@ const std::vector<MapMarker>& currentStageMarkers() {
     if (!dsc::tracker::enabled() || dsc::tracker::tptracker_markers(stage, markers)) {
         return markers;
     }
+    if (stage == NULL) {
+        return markers;
+    }
+    int floor = INT_MIN;
+    const dsc::tracker::MapScene scene = currentScene(stage, &floor);
     if (const auto* checks = dsc::tracker::tptracker_data_checks(stage)) {
-        appendTpTrackerMarkers(*checks, markers);
+        appendTpTrackerMarkers(*checks, scene, floor, markers);
     } else {
-        appendItemTrackerMarkers(stage, markers);
+        appendItemTrackerMarkers(stage, scene, floor, markers);
     }
     return markers;
 }

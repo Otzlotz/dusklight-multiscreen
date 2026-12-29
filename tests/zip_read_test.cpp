@@ -53,12 +53,68 @@ TEST(TpTrackerData, ChecksByStageWithInteriorEntrance) {
     EXPECT_EQ(m["R_SP01"][0].kind, FlagKind::Chest);
     EXPECT_EQ(m["R_SP01"][0].save, 0);
     EXPECT_FLOAT_EQ(m["R_SP01"][0].pos[2], 3.0f);
-    ASSERT_EQ(m["F_SP103"].size(), 3u);  // Chest and Shop at their entrances, NoSave
-    EXPECT_FLOAT_EQ(m["F_SP103"][0].pos[0], 10.0f);
-    EXPECT_EQ(m["F_SP103"][1].kind, FlagKind::Event);
-    EXPECT_EQ(m["F_SP103"][1].flag, 769);
-    EXPECT_EQ(m["F_SP103"][2].kind, FlagKind::None);  // a chest/item/switch needs its save region
+    ASSERT_EQ(m["F_SP103"].size(), 3u);  // NoSave, then Chest and Shop at their entrances
+    EXPECT_FLOAT_EQ(m["F_SP103"][1].pos[0], 10.0f);
+    EXPECT_EQ(m["F_SP103"][2].kind, FlagKind::Event);
+    EXPECT_EQ(m["F_SP103"][2].flag, 769);
+    EXPECT_EQ(m["F_SP103"][0].kind, FlagKind::None);  // a chest/item/switch needs its save region
     EXPECT_EQ(m.count("NoPlace"), 0u);
+}
+
+TEST(TpTrackerData, InteriorShowsOnlyThePlayersRoom) {
+    const char* catalogue = R"json({"checks":[{"name":"Links House Chest"},{"name":"Bo Prize"},
+        {"name":"Ranch"},{"name":"Letter"},{"name":"Iza"},
+        {"name":"Cave","grotto_scenes":[{"stage":"D_SB05","room":0,"layer":2}]}]})json";
+    const char* positions = R"json({
+        "Links House Chest":[{"stage":"R_SP01","room":4,"pos":[1,2,3],
+            "overworld":{"stage":"F_SP103","room":1,"pos":[10,20,30]}}],
+        "Bo Prize":[{"stage":"R_SP01","room":0,"pos":[1,2,3]}],
+        "Ranch":[{"stage":"F_SP103","room":1,"pos":[1,2,3],"world_pos":[101,2,203]}],
+        "Letter":[{"stage":"R_SP01","room":2,"pos":[4,5,6]},{"stage":"R_SP01","room":2,"pos":[7,8,9]}],
+        "Iza":[{"stage":"R_SP01","room":4,"pos":[0,0,0],"local":false}],
+        "Cave":[{"stage":"D_SB05","room":0,"pos":[1,2,3]}]})json";
+    TpStageChecks m;
+    ASSERT_TRUE(parse_tptracker_data(catalogue, positions, m));
+    ASSERT_EQ(m["R_SP01"].size(), 4u);  // not "Iza", which has no place of its own
+    MapScene scene;
+    scene.stage = "R_SP01";
+    scene.room = 4;
+    scene.wholeStage = true;  // even then: the houses lie on top of each other
+    scene.visited = [](int) { return true; };
+    EXPECT_TRUE(on_map(m["R_SP01"][0], scene));
+    EXPECT_FALSE(on_map(m["R_SP01"][1], scene));
+    EXPECT_FALSE(on_map(m["R_SP01"][2], scene));
+
+    ASSERT_EQ(m["F_SP103"].size(), 2u);  // the entrance last, its position used as it is
+    EXPECT_FALSE(m["F_SP103"][0].entrance);
+    EXPECT_FLOAT_EQ(m["F_SP103"][0].pos[0], 1.0f);
+    EXPECT_FLOAT_EQ(m["F_SP103"][0].mapPos[0], 101.0f);
+    EXPECT_TRUE(m["F_SP103"][1].entrance);
+    EXPECT_FLOAT_EQ(m["F_SP103"][1].mapPos[0], 10.0f);
+    scene.stage = "F_SP103";
+    scene.room = 0;
+    EXPECT_TRUE(on_map(m["F_SP103"][0], scene));
+    scene.wholeStage = false;
+    EXPECT_FALSE(on_map(m["F_SP103"][0], scene));
+
+    scene.stage = "D_SB05";
+    scene.layer = 1;  // another cave made from the same stage
+    EXPECT_FALSE(on_map(m["D_SB05"][0], scene));
+    scene.layer = 2;
+    EXPECT_TRUE(on_map(m["D_SB05"][0], scene));
+}
+
+TEST(TpTrackerData, Temples) {
+    const std::unordered_map<std::string, std::string> labels = {
+        {"D_MN10", "Arbiter's Grounds"}, {"D_MN10A", "Stallord Arena"}};
+    const std::vector<TpTemple> t = parse_temples(
+        R"({"Arbiters Grounds":{"stage":"F_SP118","room":3,"pos":[1,2,3]},"Nowhere":{}})", labels);
+    ASSERT_EQ(t.size(), 1u);
+    EXPECT_EQ(t[0].dungeon, "D_MN10");
+    EXPECT_EQ(t[0].name, "Arbiter's Grounds");
+    EXPECT_EQ(t[0].stage, "F_SP118");
+    EXPECT_FLOAT_EQ(t[0].z, 3.0f);
+    EXPECT_TRUE(parse_temples("{", labels).empty());
 }
 
 TEST(TpTrackerData, Malformed) {

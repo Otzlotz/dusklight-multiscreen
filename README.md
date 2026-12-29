@@ -219,6 +219,9 @@ colours:
 | **light grey** | nothing can tell (no seed found, or it depends on a shuffled entrance) |
 | **small, dark** | collected |
 
+Inside a house or cave the map marks the checks of the room and floor you are in. On the area map
+outside, the checks of an interior sit at its entrance.
+
 Checks at the same spot (everything inside a cave sits at its entrance) share a mark. It is split
 in two when they differ: the best one's colour left, the worst one's right.
 
@@ -333,8 +336,8 @@ world map, randomizer checks, pinch input) are Otzlotz's, written with Claude.
 - **World map**: tap a region to zoom into it; each loading zone in it (Hyrule Field, Temple of
   Time, ...) shows its collected/total randomizer checks (needs TPTracker's data). Tap another
   region to switch, tap the selected one or empty space to go back. The name plate shows the
-  region's tally. Checks of stages that are not loaded are placed by their raw stage position, so
-  a zone's label can sit slightly off.
+  region's tally. What is inside a house or cave counts at its entrance, and a dungeon has
+  its own mark there.
 - **Wii U layout**: World / Area, the context button (Warp, Floor, ...) and the transform button
   are stacked in a column left of the window, a third of its height each.
 - Zoom (pinch, wheel) keeps the point under your fingers or cursor fixed.

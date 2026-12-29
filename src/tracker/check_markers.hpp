@@ -149,6 +149,9 @@ const std::vector<TpCheck>* tptracker_data_checks(const char* stage);
 // it has none. (tptracker_source.cpp)
 const char* tptracker_stage_label(const char* stage);
 
+// The dungeons' entrances from TPTracker's bundle; empty without it. (tptracker_source.cpp)
+const std::vector<TpTemple>& tptracker_temples();
+
 // The state of one of TPTracker's data checks; `collected` is what the save says. While an
 // Archipelago save is played its room's tracker answers, otherwise this mod's logic. False when
 // the check is not part of the seed or room and should not be shown. (tptracker_source.cpp)
