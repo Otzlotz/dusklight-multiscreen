@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     branches: ["*"]
-    tags: ["*"]
+    tags: ["*", "!v*-b*"]  # v*-b* are the automatic releases of release.yml
   pull_request:
 
 env:

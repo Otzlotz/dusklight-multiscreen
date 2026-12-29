@@ -39,6 +39,17 @@ The SDK downloads a link stub for the game binary automatically. Copy the `.dusk
 `mods/` folder (Linux: `~/.local/share/TwilitRealm/Dusklight/mods`) and enable it in the Mods
 panel.
 
+### Releases
+
+Every merge into `main` publishes a GitHub release with the `.dusk` attached
+(`.github/workflows/release.yml`), tagged `v<version>-b<commit count>`. It holds the Linux x86_64
+build only and no `libtouchveil`. The same release can be made without GitHub Actions, from any
+machine with a signed-in `gh`:
+
+```bash
+scripts/release.sh             # --dry-run builds and checks without publishing
+```
+
 ## Desktop
 
 - A window titled *Dusklight - Second Screen* opens. Drag it onto your second monitor and size it;
