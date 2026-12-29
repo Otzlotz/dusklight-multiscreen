@@ -183,7 +183,8 @@ How it works (`src/screen.cpp`, `src/touchveil/`):
   (hearts and A/B are left to the main window, the second screen becomes a control surface).
 - **HUD on main window**: *Hide all* (with 3DS style, which has no hearts, the same as the next
   one), *Hearts and A/B* (nothing else of the HUD; the default), *Hearts, A/B and X/Y* (the X/Y item
-  buttons stay beside them, with ammo count and oil gauge, in the game's own arrangement) or
+  buttons and Midna stay beside them, with ammo count and oil gauge, in the game's own
+  arrangement) or
   *Show all* (the game's own HUD untouched as without this mod, for HUD mods such as Twilight
   HD). The second screen shows everything its layout has either way.
 
