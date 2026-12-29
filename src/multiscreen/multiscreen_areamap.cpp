@@ -104,6 +104,10 @@ const mv::TexSize& areaMapSize() {
     return s_size;
 }
 
+bool areaMapShowsWholeStage() {
+    return s_inst != NULL && s_inst->showsWholeStage();
+}
+
 void areaMapUpdate(dMap_c* map) {
     const char* stage = dComIfGp_getStartStageName();
     if (strncmp(stage, s_areaStage, sizeof(s_areaStage) - 1) != 0) {

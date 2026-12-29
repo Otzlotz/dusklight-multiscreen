@@ -29,6 +29,7 @@ constexpr const char* kTpTrackerId = "com.mikey022.tp_randomizer_tracker";
 
 TpStageChecks s_data;
 std::unordered_map<std::string, std::string> s_labels;
+std::vector<TpTemple> s_temples;
 bool s_tried = false;
 int s_slot = -1;  // the loaded save slot, -1 before one is loaded
 // The randomizers whose seeds are read. They keep the same files: the slot's seed hash in the save
@@ -163,6 +164,7 @@ bool read_bundle_file(const std::filesystem::path& mods, const char* name, std::
 void load_data() {
     s_tried = true;
     s_data.clear();
+    s_temples.clear();
     s_logic = {};
     s_unsolved = true;
     const std::filesystem::path data = dusklight_data_dir();
@@ -182,6 +184,10 @@ void load_data() {
     if (!parse_tptracker_data(catalogue, positions, s_data, &s_labels)) {
         mods::log::warn("could not read TPTracker's check data");
         return;
+    }
+    std::string temples;
+    if (read_bundle_file(mods, "res/temples.json", temples)) {
+        s_temples = parse_temples(temples, s_labels);
     }
     s_seed = loaded_slot_seed(data);
     const SettingsMap settings = loaded_seed_settings(data, s_seed);
@@ -324,6 +330,13 @@ const char* tptracker_stage_label(const char* stage) {
     }
     const auto it = stage == nullptr ? s_labels.end() : s_labels.find(stage);
     return it == s_labels.end() ? stage : it->second.c_str();
+}
+
+const std::vector<TpTemple>& tptracker_temples() {
+    if (!s_tried) {
+        load_data();
+    }
+    return s_temples;
 }
 
 const std::vector<TpCheck>* tptracker_data_checks(const char* stage) {

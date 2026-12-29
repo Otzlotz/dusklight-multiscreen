@@ -216,6 +216,10 @@ ModResult config_subscribe(ModContext*, ConfigVarHandle handle, ConfigChangedFn 
 // UiService: the Mods panel is not shown; controls are only checked for being well formed.
 // ---------------------------------------------------------------------------------------------
 
+ModResult ui_pane_add_section(ModContext*, UiElementHandle, const char* title) {
+    return title != nullptr && title[0] != '\0' ? MOD_OK : MOD_INVALID_ARGUMENT;
+}
+
 ModResult ui_pane_add_control(
     ModContext*, UiElementHandle, const UiControlDesc* desc, UiElementHandle* out) {
     if (desc == nullptr || desc->label == nullptr) {
@@ -898,6 +902,7 @@ void install_services(const Gpu& gpu, const std::filesystem::path& configFile) {
 
     static UiService ui{};
     ui.header = SERVICE_HEADER(UiService, UI_SERVICE_MAJOR, UI_SERVICE_MINOR);
+    ui.pane_add_section = ui_pane_add_section;
     ui.pane_add_control = ui_pane_add_control;
 
     static HookService hook{};

@@ -814,6 +814,8 @@ extern f32 s_areaMinZoom;
 const ResTIMG* areaMapTimg();
 const dsc::mapview::TexSize& areaMapSize();
 void areaMapUpdate(dMap_c* map);
+// Whether it shows all rooms of the stage side by side, or only the one Link is in.
+bool areaMapShowsWholeStage();
 // Drop the page's picture before its texture changes size or dies.
 void invalidateAreaMapPicture();
 const dsc::mapview::TexSize& dmapSize();

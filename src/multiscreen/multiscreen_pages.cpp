@@ -31,6 +31,9 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <set>
+#include <string>
+#include <string_view>
 #include <vector>
 #include <cstring>
 
@@ -1510,9 +1513,9 @@ bool playerWorldPos(f32* o_x, f32* o_z) {
 
 // Randomizer checks on the world map, counted per loading zone: every TPTracker check of a stage
 // the pause map places in the region, grouped by TPTracker's area name for the stage. A zone sits
-// at the middle of its checks, each moved from stage position into the region the way
-// playerWorldPos does for the player. The room offset the minimap applies is only known for the
-// rooms that are loaded, so other stages' checks use their raw position: close, not exact.
+// at the middle of its checks, each moved from map position into the region the way playerWorldPos
+// does for the player. What is inside a building or cave counts at its entrance, and a dungeon is
+// a zone of its own at its entrance.
 struct WorldZone {
     char label[48];
     f32 sumX;
@@ -1540,48 +1543,54 @@ void buildWorldZones(int regionNo, std::vector<WorldZone>& zones) {
         return;
     }
     const char* here = dComIfGp_getStartStageName();
+    std::set<std::string_view> counted;  // a check that moves between places counts once
+    const auto add = [&](const dsc::tracker::TpCheck& c, const char* stage, const char* label,
+                         f32 x, f32 z) {
+        dsc::tracker::MarkerState state = dsc::tracker::MarkerState::Unknown;
+        const bool loaded = here != NULL && strcmp(here, stage) == 0;
+        if (counted.count(c.name) != 0 || !tpCheckState(c, loaded, state)) {
+            return;  // counted already, or not randomized
+        }
+        counted.insert(c.name);
+        auto zone = std::find_if(zones.begin(), zones.end(),
+            [&](const WorldZone& z) { return strcmp(z.label, label) == 0; });
+        if (zone == zones.end()) {
+            zone = zones.insert(zones.end(), WorldZone{});
+            snprintf(zone->label, sizeof(zone->label), "%s", label);
+        }
+        zone->sumX += x;
+        zone->sumZ += z;
+        zone->total++;
+        zone->states.counts[static_cast<int>(state)]++;
+        if (state == dsc::tracker::MarkerState::Done) {
+            zone->done++;
+        }
+    };
     auto* stages = (dMenuMapCommon_c::Stage_c*)((intptr_t)dat + dat->mStageDataOffset);
     for (int i = 0; i < stages->mCount; i++) {
         const dMenuMapCommon_c::Stage_c::data& e = stages->mData[i];
-        if (e.mRegionNo != regionNo) {
+        if (e.mRegionNo != regionNo || strncmp(e.mName, "F_", 2) != 0) {
             continue;
         }
-        const std::vector<dsc::tracker::TpCheck>* checks =
-            dsc::tracker::tptracker_data_checks(e.mName);
-        if (checks == NULL || checks->empty()) {
-            continue;
-        }
-        const char* label = dsc::tracker::tptracker_stage_label(e.mName);
-        WorldZone* zone = NULL;
-        for (WorldZone& z : zones) {
-            if (strcmp(z.label, label) == 0) {
-                zone = &z;
+        const f32 originX = region->originX + (f32)e.mOffsetX;
+        const f32 originZ = region->originZ + (f32)e.mOffsetZ;
+        if (const auto* checks = dsc::tracker::tptracker_data_checks(e.mName)) {
+            const char* label = dsc::tracker::tptracker_stage_label(e.mName);
+            for (const dsc::tracker::TpCheck& c : *checks) {
+                add(c, e.mName, label, c.mapPos[0] + originX, c.mapPos[2] + originZ);
             }
         }
-        const bool loaded = here != NULL && strcmp(here, e.mName) == 0;
-        for (const dsc::tracker::TpCheck& c : *checks) {
-            dsc::tracker::MarkerState state = dsc::tracker::MarkerState::Unknown;
-            if (!tpCheckState(c, loaded, state)) {
-                continue;  // not randomized
+        for (const dsc::tracker::TpTemple& t : dsc::tracker::tptracker_temples()) {
+            if (t.stage != e.mName) {
+                continue;
             }
-            if (zone == NULL) {
-                zones.push_back({});
-                zone = &zones.back();
-                snprintf(zone->label, sizeof(zone->label), "%s", label);
-            }
-            BE(Vec) p;
-            p.x = c.pos[0];
-            p.y = c.pos[1];
-            p.z = c.pos[2];
-            if (loaded) {
-                dMapInfo_n::correctionOriginPos((s8)c.room, &p);
-            }
-            zone->sumX += p.x + region->originX + (f32)e.mOffsetX;
-            zone->sumZ += p.z + region->originZ + (f32)e.mOffsetZ;
-            zone->total++;
-            zone->states.counts[static_cast<int>(state)]++;
-            if (state == dsc::tracker::MarkerState::Done) {
-                zone->done++;
+            for (const char* arena : {"", "A", "B", "C", "D"}) {
+                const std::string stage = t.dungeon + arena;
+                if (const auto* checks = dsc::tracker::tptracker_data_checks(stage.c_str())) {
+                    for (const dsc::tracker::TpCheck& c : *checks) {
+                        add(c, stage.c_str(), t.name.c_str(), t.x + originX, t.z + originZ);
+                    }
+                }
             }
         }
     }
