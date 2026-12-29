@@ -103,13 +103,15 @@ using namespace dusk;
 bool s_inMainDraw = false;
 dMeter2Draw_c* s_mainDrawMd = nullptr;
 bool s_kanteraScreenHidden = false;
+// The Z/Midna prompt and the Z glyph, where hidden for the main draw; NULL otherwise.
+CPaneMgr* s_hiddenZPanes[2] = {};
 
 // Fork dMeter2Draw_c::dualScreenSyncPaneVisibility. Partition the HUD between the screens:
 //   Cinematic  - every status readout and the whole button cluster is on the companion;
 //                contextual bottom prompts stay on the main view.
 //   Functional - hearts, vessel, the A/B/Z cluster and the d-pad move back to the main
 //                screen; only the rupee/key readouts and the X/Y item buttons stay on the
-//                companion ("Hearts, A/B and X/Y" keeps X/Y on the main screen too).
+//                companion ("Hearts, A/B and X/Y" keeps X/Y and Midna on the main screen too).
 // The host's draw() re-shows mpButtonParent every frame (touch-controls logic) right after this
 // pre-hook; on_pane_show_pre blocks that one call while the cluster belongs to the companion.
 void syncPaneVisibility(dMeter2Draw_c* md, bool dualScreenHud, bool mainHudRestored,
@@ -166,22 +168,6 @@ void syncPaneVisibility(dMeter2Draw_c* md, bool dualScreenHud, bool mainHudResto
         }
     }
 
-    // Functional-only: the Z/Midna prompt and the Z glyph are children of the button cluster,
-    // which Functional keeps on the main screen for A/B — but the companion's Z corner already
-    // shows them, so the main-screen copies hide rather than duplicating. The game drives both
-    // via alpha only (never visibility), so an unconditional show() on the way out cannot
-    // resurrect a stale state.
-    CPaneMgr* zPanes[] = {md->mpButtonMidona, md->mpButtonXY[2]};
-    for (CPaneMgr* pane : zPanes) {
-        if (pane != NULL) {
-            if (state == STATE_FUNCTIONAL) {
-                pane->hide();
-            } else {
-                pane->show();
-            }
-        }
-    }
-
     // Functional-only: the X/Y action words ("Sense"/"Dig"). Cinematic hides the buttons
     // themselves; Functional keeps the cluster visible for A/B/Z, so these must be hidden by
     // hand. Never shown here on the way out (drawButtonXY re-asserts them on a status change).
@@ -195,6 +181,30 @@ void syncPaneVisibility(dMeter2Draw_c* md, bool dualScreenHud, bool mainHudResto
     }
 
     sPrevState = state;
+}
+
+// The Z/Midna prompt and the Z glyph are children of the button cluster, which "Hearts and A/B"
+// keeps on the main screen; the companion shows Midna, so the main-screen copies hide rather than
+// duplicating. Only for the main draw: the game owns these visibility flags (drawButtonZ), stops
+// updating Midna's alpha while she is hidden, and the companion reads both.
+void hideZPanes(dMeter2Draw_c* md) {
+    CPaneMgr* zPanes[] = {md->mpButtonMidona, md->mpButtonXY[2]};
+    for (int i = 0; i < 2; i++) {
+        s_hiddenZPanes[i] = NULL;
+        if (zPanes[i] != NULL && zPanes[i]->isVisible()) {
+            zPanes[i]->hide();
+            s_hiddenZPanes[i] = zPanes[i];
+        }
+    }
+}
+
+void restoreZPanes() {
+    for (CPaneMgr*& pane : s_hiddenZPanes) {
+        if (pane != NULL) {
+            pane->show();
+            pane = NULL;
+        }
+    }
 }
 
 bool idleCluster(dMeter2Draw_c* md) {
@@ -259,6 +269,9 @@ HookAction on_meter_draw_pre(ModContext*, void* args, void*, void*) {
     if (!dualScreenHud) {
         return HOOK_CONTINUE;
     }
+    if (main_cluster_shifted()) {
+        hideZPanes(md);
+    }
     // The parts of draw() that draw explicitly (not through pane visibility) and belong to the
     // companion in both modes: the X/Y item count digits and the lantern oil gauges are skipped
     // by the J2DPicture::draw / dDlst_KanteraIcon_c::draw hooks below while s_inMainDraw; the
@@ -274,6 +287,7 @@ void on_meter_draw_post(ModContext*, void* args, void*, void*) {
     auto* md = ::mods::arg<dMeter2Draw_c*>(args, 0);
     s_inMainDraw = false;
     s_mainDrawMd = nullptr;
+    restoreZPanes();
     if (s_kanteraScreenHidden) {
         if (md->mpKanteraScreen != NULL) {
             md->mpKanteraScreen->show();
@@ -325,7 +339,7 @@ HookAction on_picture_draw_pre(ModContext*, void* args, void*, void*) {
 }
 
 // Button pulses (A/B/XY/Midna) and the vessel tear glow are direct draws at the panes'
-// main-screen positions. Cinematic moves them all to the companion; the X/Y pulses stay
+// main-screen positions. Cinematic moves them all to the companion; the X/Y and Midna pulses stay
 // companion-only in both modes unless the X/Y buttons themselves stay on the main screen.
 HookAction on_pikari_pre(ModContext*, void* args, void*, void*) {
     if (!s_inMainDraw) {
@@ -337,7 +351,7 @@ HookAction on_pikari_pre(ModContext*, void* args, void*, void*) {
         return HOOK_SKIP_ORIGINAL;
     }
     if (main_hud_moved() && !main_item_buttons_kept() &&
-        (pane == md->mpBTextXY[0] || pane == md->mpBTextXY[1]))
+        (pane == md->mpBTextXY[0] || pane == md->mpBTextXY[1] || pane == md->mpButtonMidona))
     {
         return HOOK_SKIP_ORIGINAL;
     }

@@ -160,10 +160,9 @@ J2DPane* dMeter2DrawAccess::getMidnaButtonPaneRaw() {
     if (mpButtonMidona == NULL || mpButtonMidona->getPanePtr() == NULL) {
         return NULL;
     }
-    // Functional hides the MAIN-screen copy of this pane (the partition owns
-    // its visibility there, and the companion Z corner is the caller) — that
-    // deliberate hide must not read as "prompt gone".
-    if (!dusk::dualscreen::mainHudRestored() && !mpButtonMidona->getPanePtr()->isVisible()) {
+    // The game's own flag: the main-screen copy is only hidden during the main draw (hideZPanes in
+    // hooks.cpp), never while the companion draws.
+    if (!mpButtonMidona->getPanePtr()->isVisible()) {
         return NULL;
     }
     return mpButtonMidona->getPanePtr();
