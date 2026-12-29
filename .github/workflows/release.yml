@@ -1,0 +1,132 @@
+name: Release
+
+# Builds the .dusk for all platforms. On a pull request it is attached to the run as "mod-combined";
+# every merge into main publishes it as a GitHub release (scripts/release.sh).
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "tests/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SYMGEN_VERSION: v1.3.6
+
+jobs:
+  build:
+    name: Build ${{matrix.platform}}
+    runs-on: ${{matrix.runner}}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-latest
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+          # Intel runners for both: GitHub's arm64 Macs were out of capacity for half an hour at a
+          # time, and one missing platform holds up the whole release.
+          - platform: macos-arm64
+            runner: macos-26-intel
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES=arm64
+          - platform: macos-x86_64
+            runner: macos-26-intel
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES=x86_64
+          - platform: windows-amd64
+            runner: windows-latest
+            msvc_arch: amd64
+          - platform: windows-arm64
+            runner: windows-latest
+            msvc_arch: amd64_arm64
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      # Only the Dusklight checkout and its aurora submodule (Dawn headers) are needed, not the
+      # rest of Dusklight's submodules.
+      - name: Fetch Dusklight
+        shell: bash
+        run: |
+          git submodule update --init --depth 1 extern/dusklight || {
+            sha=$(git ls-tree HEAD extern/dusklight | awk '{print $3}')
+            git -C extern/dusklight fetch --depth 1 origin "$sha"
+            git -C extern/dusklight checkout --force "$sha"
+          }
+          git -C extern/dusklight submodule update --init --depth 1 extern/aurora
+
+      - name: Enable Visual Studio environment
+        if: matrix.msvc_arch
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{matrix.msvc_arch}}
+
+      - name: Install ninja
+        if: matrix.msvc_arch
+        run: choco install ninja
+
+      - name: Configure CMake
+        shell: bash
+        run: |
+          args=(-G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo ${{matrix.cmake_args}})
+          cmake -B build "${args[@]}"
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: mod-${{matrix.platform}}
+          path: build/mods/*.dusk
+          if-no-files-found: error
+
+  combine:
+    name: Combine and publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the build number counts commits
+
+      - name: Download platform bundles
+        uses: actions/download-artifact@v8
+        with:
+          pattern: mod-*
+          path: dist
+
+      - name: Install symgen
+        run: |
+          curl -fsSL -o symgen \
+            "https://github.com/encounter/symgen/releases/download/${SYMGEN_VERSION}/symgen-linux-x86_64"
+          chmod +x symgen
+
+      - name: Merge bundles
+        run: |
+          name=$(basename dist/mod-linux-x86_64/*.dusk)
+          python3 tools/merge_mod.py -o "combined/$name" --symgen ./symgen \
+            dist/*/*.dusk
+
+      - name: Upload combined bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: mod-combined
+          path: combined/*.dusk
+          if-no-files-found: error
+
+      - name: Check bundle
+        if: github.ref != 'refs/heads/main'
+        run: scripts/release.sh --dry-run --bundle combined/*.dusk
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{github.token}}
+        run: scripts/release.sh --bundle combined/*.dusk
