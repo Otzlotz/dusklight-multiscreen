@@ -41,9 +41,10 @@ panel.
 
 ### Releases
 
-Every merge into `main` publishes a GitHub release with the `.dusk` attached
-(`.github/workflows/release.yml`), tagged `v<version>-b<commit count>`. It holds the Linux x86_64
-build only and no `libtouchveil`. The same release can be made without GitHub Actions, from any
+Every merge into `main` publishes a GitHub release with the `.dusk` for Linux, Windows and macOS
+attached (`.github/workflows/release.yml`), tagged `v<version>-b<commit count>`; it does not
+contain `libtouchveil`. On a pull request the same file is attached to the workflow run as
+`mod-combined`. A release for only your own platform can be made without GitHub Actions, from any
 machine with a signed-in `gh`:
 
 ```bash
