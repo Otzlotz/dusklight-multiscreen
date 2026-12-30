@@ -14,6 +14,8 @@ permissions:
 
 env:
   SYMGEN_VERSION: v1.3.6
+  # Touchveil's SDK (libtouchveil) packaged with the Linux builds, from github.com/Otzlotz/Touchveil.
+  TOUCHVEIL_COMMIT: d93bdb7e45fc6b6c76c01c5464325aba170046dc
 
 jobs:
   build:
@@ -69,10 +71,26 @@ jobs:
         if: matrix.msvc_arch
         run: choco install ninja
 
+      # Without it the mod cannot offer the dashboard to Touchveil and only opens its window.
+      - name: Build libtouchveil
+        if: startsWith(matrix.platform, 'linux-')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpipewire-0.3-dev libclang-dev
+          git init -q touchveil
+          git -C touchveil fetch -q --depth 1 https://github.com/Otzlotz/Touchveil "$TOUCHVEIL_COMMIT"
+          git -C touchveil checkout -q FETCH_HEAD
+          cd touchveil/Touchveil
+          cargo build --profile sdk --locked -p touchveil-sdk --lib
+          echo "TOUCHVEIL_LIBRARY=$PWD/target/sdk/libtouchveil.so" >> "$GITHUB_ENV"
+
       - name: Configure CMake
         shell: bash
         run: |
           args=(-G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo ${{matrix.cmake_args}})
+          if [[ -n "${TOUCHVEIL_LIBRARY:-}" ]]; then
+            args+=("-DDSC_TOUCHVEIL_LIBRARY=$TOUCHVEIL_LIBRARY")
+          fi
           cmake -B build "${args[@]}"
 
       - name: Build
@@ -113,6 +131,12 @@ jobs:
           name=$(basename dist/mod-linux-x86_64/*.dusk)
           python3 tools/merge_mod.py -o "combined/$name" --symgen ./symgen \
             dist/*/*.dusk
+
+      - name: Check that libtouchveil is in the Linux builds
+        run: |
+          for platform in linux-x86_64 linux-aarch64; do
+            unzip -l combined/*.dusk "lib/$platform/libtouchveil.so"
+          done
 
       - name: Upload combined bundle
         uses: actions/upload-artifact@v7
