@@ -42,8 +42,9 @@ panel.
 ### Releases
 
 Every merge into `main` publishes a GitHub release with the `.dusk` for Linux, Windows and macOS
-attached (`.github/workflows/release.yml`), tagged `v<version>-b<commit count>`; it does not
-contain `libtouchveil`. On a pull request the same file is attached to the workflow run as
+attached (`.github/workflows/release.yml`), tagged `v<version>-b<commit count>`. The Linux
+builds contain `libtouchveil`, built from [Touchveil](https://github.com/Otzlotz/Touchveil) at the
+commit named in the workflow. On a pull request the same file is attached to the workflow run as
 `mod-combined`. A release for only your own platform can be made without GitHub Actions, from any
 machine with a signed-in `gh`:
 
@@ -145,7 +146,7 @@ cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir b
 
 ## Touchveil (Linux)
 
-On Linux the second screen can also be a **[Touchveil](https://github.com/Otzlotz/touchveil-ai)
+On Linux the second screen can also be a **[Touchveil](https://github.com/Otzlotz/Touchveil)
 touch app** instead of a window: Touchveil (a touch manager for Hyprland) shows the dashboard
 fullscreen on its touchscreen and hands every finger on it to the mod, multitouch included. It
 lists the dashboard under *Touch apps* as **Dusklight** and, when the game starts, asks whether
@@ -168,9 +169,10 @@ the main window until the dashboard is shown again.
   applies here too.
 - **Ask to show at game start**, **Frame rate** (30 by default; 15 or 60).
 - Needs PipeWire and `libtouchveil.so`, Touchveil's SDK (`cargo build -p touchveil-sdk
-  --profile sdk`, `target/sdk/`; with `--release` an internal error would end the game in touchveil-ai). The mod never links it: it loads it when Touchveil is wanted, from
+  --profile sdk`, `target/sdk/`; with `--release` an internal error would end the game, in the Touchveil repository). The mod never links it: it loads it when Touchveil is wanted, from
   `$DUSKLIGHT_TOUCHVEIL_LIBRARY`, then from the mod's own package, then from the system. Build
-  the mod with `-DDSC_TOUCHVEIL_LIBRARY=path/to/libtouchveil.so` to put it in the `.dusk`.
+  the mod with `-DDSC_TOUCHVEIL_LIBRARY=path/to/libtouchveil.so` to put it in the `.dusk`; the
+  released one has it.
   Without it (or without PipeWire) the window is used, as before.
 
 How it works (`src/screen.cpp`, `src/touchveil/`):
